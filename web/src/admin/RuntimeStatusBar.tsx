@@ -14,8 +14,8 @@ export function RuntimeStatusBar({ session }: { session: AdminSession }) {
   const readsOver = reads ? reads.today >= FIRESTORE_FREE_READS_PER_DAY : false;
 
   return (
-    <section className="panel" aria-label="システムの運用状態">
-      <div style={{ flexWrap: 'wrap', gap: '8px 20px', minHeight: 44 }}>
+    <section className="adm-card adm-status" aria-label="システムの運用状態">
+      <div style={{ display: 'contents' }}>
         <div className="stats" style={{ gap: '6px 20px' }}>
           <span>
             発券・呼出の常駐

@@ -4,6 +4,7 @@ import { entryUrl, formatCode, type ViewCodesResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Notice } from '../ui';
 import type { AdminEvent } from './Console';
+import { Card } from './Card';
 import { useConfirm } from './Confirm';
 import type { AdminSession } from './session';
 
@@ -37,17 +38,15 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
     });
 
   return (
-    <section className="card pad">
+    <Card title="入場コードとスタッフコード" aside="表示すると操作の記録に残ります。人に見られない場所で開いてください。" hero>
       {element}
-      <h1 className="t2">コード</h1>
-      <p className="small p">コードを表示すると、表示したことが操作の記録に残ります。人に見られない場所で開いてください。</p>
       {error && (
         <Notice kind="danger" icon="alert">
           {error}
         </Notice>
       )}
       {!codes ? (
-        <button className="btn" onClick={() => act(() => session.api<ViewCodesResponse>({ op: 'viewCodes', eid: event.id }))}>
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => act(() => session.api<ViewCodesResponse>({ op: 'viewCodes', eid: event.id }))}>
           コードを表示する
         </button>
       ) : (
@@ -75,7 +74,7 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
               </button>
             </div>
           </div>
-          <span className="label">学生枠のスタッフコード（8桁・枠ごと）</span>
+          <span className="hl" style={{ fontSize: 15, marginTop: 8 }}>学生枠のスタッフコード（8桁・枠ごと）</span>
           <p className="small p">枠ごとに違うコードです。担当の学生には、その枠のコードだけを伝えてください。そのコードでログインした端末は、その枠だけを操作できます。</p>
           {codes.slotCodes.length === 0 ? (
             <p className="small p">学生枠がまだありません。枠を登録すると、ここにコードが出ます。</p>
@@ -115,11 +114,11 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
             </div>
             <p className="small p">公開 URL が決まったら（未決事項 ⑪）、その URL で開いた管理画面からコピーしてください。いま開いている画面のアドレスで作っています。</p>
           </div>
-          <button className="quiet" onClick={() => setCodes(null)}>
+          <button className="quiet" style={{ alignSelf: 'flex-start' }} onClick={() => setCodes(null)}>
             コードを隠す
           </button>
         </>
       )}
-    </section>
+    </Card>
   );
 }
