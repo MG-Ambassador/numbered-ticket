@@ -5,6 +5,7 @@ import { GRADES, type PreviewStatsResponse, type StatsDoc } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { useQuery } from '../lib/hooks';
 import { Loading, Notice } from '../ui';
+import { Card } from './Card';
 import type { AdminEvent } from './Console';
 import type { AdminSession } from './session';
 
@@ -46,44 +47,51 @@ function StatsView({ title, s, themes }: { title: string; s: PreviewStatsRespons
   const hours = Object.keys(s.issuedByHour).sort((a, b) => Number(a) - Number(b));
   const max = Math.max(1, ...Object.values(s.issuedByHour));
   return (
-    <section className="card pad">
-      <h2 className="t2">{title}</h2>
-      <div className="stats" style={{ fontSize: 16 }}>
-        <span>
-          発券 <b>{s.issued}</b>
-        </span>
-        <span>
-          完了 <b>{s.completed}</b>
-        </span>
-        <span>
-          キャンセル <b>{s.canceled}</b>
-        </span>
-        <span>
-          無効 <b>{s.expired}</b>
-        </span>
-        <span>
-          平均の待ち <b>{minutes(s.avgWaitSeconds)}</b>
-        </span>
-        <span>
-          平均の相談 <b>{minutes(s.avgConsultSeconds)}</b>
-        </span>
+    <Card title={title} bodyless>
+      <div className="adm-metrics">
+        <div className="adm-metric">
+          <span className="small">発券</span>
+          <b>{s.issued}</b>
+        </div>
+        <div className="adm-metric">
+          <span className="small">完了</span>
+          <b>{s.completed}</b>
+        </div>
+        <div className="adm-metric">
+          <span className="small">キャンセル</span>
+          <b>{s.canceled}</b>
+        </div>
+        <div className="adm-metric">
+          <span className="small">無効</span>
+          <b>{s.expired}</b>
+        </div>
+        <div className="adm-metric">
+          <span className="small">平均の待ち</span>
+          <b>{minutes(s.avgWaitSeconds)}</b>
+        </div>
+        <div className="adm-metric">
+          <span className="small">平均の相談</span>
+          <b>{minutes(s.avgConsultSeconds)}</b>
+        </div>
       </div>
 
-      <h3 className="hl">学年 × テーマ</h3>
-      <div style={{ overflowX: 'auto' }}>
-        <table className="table">
+      <div className="adm-card-head" style={{ borderTop: '1px solid var(--p-rule)' }}>
+        <h2 style={{ fontSize: 15 }}>学年 × テーマ</h2>
+      </div>
+      <div className="adm-scroll">
+        <table className="adm-tbl">
           <thead>
             <tr>
-              <th />
+              <th scope="col">学年</th>
               {themeCols.map((t) => (
-                <th key={t}>{t}</th>
+                <th key={t} scope="col">{t}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {grades.map((g) => (
               <tr key={g}>
-                <th>{g}</th>
+                <th scope="row">{g}</th>
                 {themeCols.map((t) => (
                   <td key={t} className="num">
                     {s.gradeTheme[g]?.[t] ?? 0}
@@ -95,22 +103,24 @@ function StatsView({ title, s, themes }: { title: string; s: PreviewStatsRespons
         </table>
       </div>
 
-      <h3 className="hl">時間帯別の発券数</h3>
+      <div className="adm-card-head" style={{ borderTop: '1px solid var(--p-rule)' }}>
+        <h2 style={{ fontSize: 15 }}>時間帯別の発券数</h2>
+      </div>
       {hours.length === 0 ? (
-        <p className="small p">まだありません。</p>
+        <p className="small p" style={{ padding: '0 24px 20px' }}>まだありません。</p>
       ) : (
-        <div className="col" style={{ gap: 6 }}>
+        <div className="col" style={{ gap: 6, padding: '0 24px 24px' }}>
           {hours.map((h) => (
             <div key={h} className="row">
               <span className="num" style={{ width: 48 }}>
                 {h}時
               </span>
-              <span style={{ height: 16, width: `${(s.issuedByHour[h]! / max) * 70}%`, background: 'var(--p-light)', boxShadow: 'inset 0 0 0 1px var(--p-ink)' }} />
+              <span style={{ height: 16, width: `${(s.issuedByHour[h]! / max) * 70}%`, borderRadius: '0 999px 999px 0', background: 'var(--p-ink)' }} />
               <span className="num">{s.issuedByHour[h]}</span>
             </div>
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

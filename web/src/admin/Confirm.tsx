@@ -21,8 +21,12 @@ export function useConfirm() {
           {ask.title}
         </span>
         <div className="p small">{ask.body}</div>
+        <div className="adm-dlg-ops">
+        <button className="btn2" disabled={busy} onClick={() => setAsk(null)}>
+          やめる
+        </button>
         <button
-          className={ask.danger ? 'btn2 danger' : 'btn'}
+          className={ask.danger ? 'btn danger-fill' : 'btn'}
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -36,9 +40,7 @@ export function useConfirm() {
         >
           {ask.confirmLabel}
         </button>
-        <button className={ask.danger ? 'btn' : 'btn2'} disabled={busy} onClick={() => setAsk(null)}>
-          やめる
-        </button>
+        </div>
       </div>
     </div>
   );

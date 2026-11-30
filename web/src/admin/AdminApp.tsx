@@ -7,7 +7,8 @@ import { FUNCTION_NAMES, passwordValid, PASSWORD_MIN_LENGTH, type AdminRequest, 
 import { clients } from '../firebase';
 import { ApiError, call, errorMessage } from '../lib/api';
 import { useAuthState } from '../lib/hooks';
-import { Header, Loading, Notice } from '../ui';
+import { Loading, Notice } from '../ui';
+import './admin.css';
 import { Console } from './Console';
 import { fetchIdentity, productionSession } from './session';
 
@@ -51,7 +52,7 @@ export function AdminApp() {
   if (!isAdmin) {
     // 管理者以外のログイン（ありえないが、残っていたら外す）
     return (
-      <Shell>
+      <Shell title="ログインできません">
         <Notice kind="danger" icon="alert">
           このアカウントは管理者ではありません。
         </Notice>
@@ -63,7 +64,7 @@ export function AdminApp() {
   }
   if (problem) {
     return (
-      <Shell>
+      <Shell title="読み込めませんでした">
         <Notice kind="danger" icon="alert">
           {problem}
         </Notice>
@@ -79,12 +80,17 @@ export function AdminApp() {
   return <Console session={session} onSignOut={() => void signOut(c.auth)} />;
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="page">
-      <Header eyebrow="管理者 · ADMIN" />
-      {children}
-    </main>
+    <div className="adm adm-solo">
+      <main className="adm-card hero">
+        <div className="adm-card-head">
+          <span className="eyebrow">管理者 · ADMIN</span>
+          <h1>{title}</h1>
+        </div>
+        <div className="adm-body">{children}</div>
+      </main>
+    </div>
   );
 }
 
@@ -129,8 +135,7 @@ function Login() {
   }
 
   return (
-    <Shell>
-      <h1 className="t1">管理者ログイン</h1>
+    <Shell title="管理者ログイン">
       <form className="list" onSubmit={(e) => void submit(e)}>
         <div className="field">
           <label className="label" htmlFor="a-id">
@@ -185,8 +190,7 @@ function ChangePassword({ identity, onChanged }: { identity: OperatorIdentity; o
   }
 
   return (
-    <Shell>
-      <h1 className="t1">パスワードの変更</h1>
+    <Shell title="パスワードの変更">
       <p className="small p">
         {identity.displayName}さん（運営ID: {identity.loginId}）、はじめてのログインです。仮パスワードから、ご自身のパスワードに変えてください。変えるまで、ほかの操作はできません。
       </p>

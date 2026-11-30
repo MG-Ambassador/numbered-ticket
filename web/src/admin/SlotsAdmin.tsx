@@ -14,8 +14,9 @@ import {
 } from '@nt/shared';
 import { errorMessage, toApiError } from '../lib/api';
 import { useQuery } from '../lib/hooks';
-import { Notice } from '../ui';
+import { Icon, Notice } from '../ui';
 import type { AdminEvent } from './Console';
+import { Card } from './Card';
 import { useConfirm } from './Confirm';
 import type { AdminSession } from './session';
 
@@ -54,22 +55,27 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
         </Notice>
       )}
 
-      <section className="card pad">
-        <div className="between">
-          <h1 className="t2">学生相談の枠（{students.length}）</h1>
-          <button className="btn2" onClick={() => setEditing('new')}>
+      <Card
+        title={`学生相談の枠（${students.length}）`}
+        aside={
+          <button className="btn sm" onClick={() => setEditing('new')}>
+            <Icon name="plus" size={16} />
             枠を足す
           </button>
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table">
+        }
+        bodyless
+      >
+        <div className="adm-scroll">
+          <table className="adm-tbl">
             <thead>
               <tr>
-                <th>位置</th>
-                <th>ニックネーム・所属</th>
-                <th>タグ</th>
-                <th>ID</th>
-                <th />
+                <th scope="col">位置</th>
+                <th scope="col">ニックネーム・所属</th>
+                <th scope="col">タグ</th>
+                <th scope="col">ID</th>
+                <th scope="col">
+                  <span className="sr-only">操作</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -78,7 +84,7 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
                   <td>{s.location ?? '—'}</td>
                   <td>
                     <b style={{ fontWeight: 500 }}>{s.profile.nickname}</b>
-                    <div className="small">{s.profile.department}</div>
+                    <span className="adm-sub">{s.profile.department}</span>
                   </td>
                   <td className="small">{s.profile.tags.map((t) => `#${t}`).join(' ')}</td>
                   <td className="small">
@@ -86,7 +92,7 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
                   </td>
                   <td>
                     <div className="row">
-                      <button className="btn2" onClick={() => setEditing(s)}>
+                      <button className="btn2 sm" onClick={() => setEditing(s)}>
                         直す
                       </button>
                       <button
@@ -110,7 +116,8 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
             </tbody>
           </table>
         </div>
-      </section>
+        {students.length === 0 && <div className="adm-foot">まだ枠がありません。「枠を足す」か、下の CSV で登録します。</div>}
+      </Card>
 
       <CsvImport session={session} eid={eid} students={students} />
       {faculty && <FacultyForm session={session} eid={eid} profile={faculty.profile} />}
@@ -268,8 +275,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
   }
 
   return (
-    <section className="card pad">
-      <h2 className="t2">CSV でまとめて取り込む</h2>
+    <Card title="CSV でまとめて取り込む">
       <p className="small p">
         1行目は <code>{CSV_HEADER}</code>。<code>id</code> が空の行は新しい枠、ID があれば既存の枠を直します（担当・上限・停止はそのまま）。タグは空白・読点・セミコロンで区切ります。1回 50 行まで。
       </p>
@@ -301,7 +307,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
       <button className="btn" onClick={run} disabled={busy || !csv.trim()}>
         取り込む
       </button>
-    </section>
+    </Card>
   );
 }
 
@@ -332,8 +338,7 @@ function FacultyForm({ session, eid, profile }: { session: AdminSession; eid: st
   }
 
   return (
-    <form className="card pad" onSubmit={submit}>
-      <h2 className="t2">教員相談の紹介</h2>
+    <Card as="form" title="教員相談の紹介" onSubmit={submit}>
       <div className="field">
         <label className="label" htmlFor="f-title">
           表示名
@@ -361,6 +366,6 @@ function FacultyForm({ session, eid, profile }: { session: AdminSession; eid: st
       <button className="btn" type="submit" disabled={busy || !title.trim()}>
         保存する
       </button>
-    </form>
+    </Card>
   );
 }

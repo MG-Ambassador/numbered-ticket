@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { OPERATOR_ROLES, ROLE_LABELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Loading, Notice } from '../ui';
+import { Card } from './Card';
 import { useConfirm } from './Confirm';
 import type { AdminSession } from './session';
 
@@ -71,9 +72,10 @@ export function OperatorManager({ session }: { session: AdminSession }) {
   }
 
   return (
-    <section className="card pad">
-      {element}
-      <h1 className="t2">アカウント管理</h1>
+    <>
+    {element}
+    <Card title="運営アカウント" aside={list ? `${list.length}件` : undefined} bodyless>
+      <div className="adm-body" style={{ paddingBottom: 16 }}>
       <p className="small p">
         運営ID＋パスワードでログインするアカウントです。ロールごとの権限: 開発者・責任者はすべて、教員・アンバサダーはアカウント管理以外、スタッフは当日の確認と受付の切り替えだけです。
       </p>
@@ -93,16 +95,17 @@ export function OperatorManager({ session }: { session: AdminSession }) {
       )}
 
       {list === null && !error && <Loading />}
+      </div>
       {list && (
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table">
+        <div className="adm-scroll">
+          <table className="adm-tbl">
             <thead>
               <tr>
-                <th>運営ID</th>
-                <th>名前</th>
-                <th>ロール</th>
-                <th>状態</th>
-                <th>操作</th>
+                <th scope="col">運営ID</th>
+                <th scope="col">名前</th>
+                <th scope="col">ロール</th>
+                <th scope="col">状態</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -130,7 +133,7 @@ export function OperatorManager({ session }: { session: AdminSession }) {
                       )}
                     </td>
                     <td>
-                      {o.active ? (o.mustChange ? '仮パスワード（未変更）' : '有効') : '停止中'}
+                      <span className={`adm-tag adm-tag--${o.active ? (o.mustChange ? 'change' : 'ok') : 'normal'}`}>{o.active ? (o.mustChange ? '仮パスワード（未変更）' : '有効') : '停止中'}</span>
                     </td>
                     <td>
                       {manageable ? (
@@ -160,6 +163,7 @@ export function OperatorManager({ session }: { session: AdminSession }) {
         </div>
       )}
 
+    </Card>
       <CreateForm
         session={session}
         allowed={allowed}
@@ -169,7 +173,7 @@ export function OperatorManager({ session }: { session: AdminSession }) {
           return res !== null;
         }}
       />
-    </section>
+    </>
   );
 }
 
@@ -193,8 +197,7 @@ function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: Ope
   }
 
   return (
-    <form className="list" onSubmit={(e) => void submit(e)} style={{ marginTop: 16 }}>
-      <h2 className="t2" style={{ fontSize: 17 }}>アカウントを追加</h2>
+    <Card as="form" title="アカウントを追加" aside="追加すると仮パスワードを一度だけ表示します" onSubmit={(e) => void submit(e)}>
       <div className="field">
         <label className="label" htmlFor="op-id">
           運営ID（半角英数字・-・_ の3〜40文字）
@@ -222,6 +225,6 @@ function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: Ope
       <button className="btn" type="submit" disabled={busy || !normalized || !displayName.trim()}>
         追加して仮パスワードを表示
       </button>
-    </form>
+    </Card>
   );
 }

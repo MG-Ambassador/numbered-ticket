@@ -1,0 +1,130 @@
+/* 管理画面だけの見た目（本部管理画面モックアップの型を、Shirokane の色で）。
+   来場者・スタッフの画面と共有しているクラス（.btn .card .table など）には、.adm の下でだけ効かせる。 */
+
+.adm { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100dvh; background: var(--p-paper); }
+.adm .small { font-size: 13px; line-height: 22px; }
+.adm .eyebrow { font-size: 11px; }
+
+/* ---- ボタン（PC 向けに一回り小さく、幅は中身なり） ---- */
+.adm .btn { width: auto; min-height: 44px; padding: 0 20px; font-size: 14px; white-space: nowrap; }
+.adm .btn2 { min-height: 44px; font-size: 14px; white-space: nowrap; }
+.adm .btn.sm, .adm .btn2.sm { min-height: 36px; padding: 0 14px; font-size: 12px; }
+.adm .quiet { min-height: 36px; font-size: 13px; }
+.adm .icon-btn { width: 36px; height: 36px; }
+.adm .sel { height: 44px; font-size: 14px; }
+.adm .list > .btn, .adm-body > .btn, .adm-sec > .btn { align-self: flex-start; }
+
+/* ---- サイドバー ---- */
+.adm-side { flex: 1 1 232px; align-self: flex-start; position: sticky; top: 0; height: 100dvh; overflow-y: auto; background: var(--p-raised); border-right: 1px solid var(--p-rule); padding: 24px 16px; display: flex; flex-direction: column; gap: 20px; }
+.adm-brand { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+.adm-brand b { font-size: 18px; line-height: 28px; font-weight: 500; letter-spacing: 0.04em; }
+.adm-event { display: flex; flex-direction: column; gap: 8px; padding: 0 6px; }
+.adm-event .sel { width: 100%; }
+.adm-nav { display: flex; flex-direction: column; gap: 2px; }
+.adm-nav button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--p-ink-soft); font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+.adm-nav button:hover { background: var(--p-sunk); color: var(--p-ink); }
+.adm-nav button[aria-current="page"] { color: var(--p-ink); font-weight: 700; }
+.adm-nav .ic { width: 34px; height: 34px; flex-shrink: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+.adm-nav button[aria-current="page"] .ic { background: var(--p-light); }
+.adm-nav-sep { padding: 16px 12px 4px; font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--p-ink-soft); }
+.adm-count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--p-ink); color: var(--p-raised); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.adm-who { margin-top: auto; padding: 12px 12px 0; border-top: 1px solid var(--p-rule); display: flex; flex-direction: column; gap: 2px; }
+.adm-who .quiet { align-self: flex-start; padding: 0; }
+
+/* ---- 本文 ---- */
+.adm-main { flex: 999 1 560px; min-width: 0; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 24px; }
+.adm-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.adm-head h1 { margin: 0; font-size: 26px; line-height: 38px; font-weight: 500; letter-spacing: 0.04em; }
+.adm-clock { display: flex; flex-direction: column; align-items: flex-end; }
+.adm-clock b { font-size: 32px; line-height: 36px; font-weight: 500; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+
+/* ---- カード ---- */
+.adm-card { min-width: 0; background: var(--p-raised); border: 1px solid var(--p-rule); border-radius: 24px 24px 2px 2px; box-shadow: 0 1px 0 rgba(36,33,28,.06), 0 2px 6px rgba(36,33,28,.05); overflow: hidden; }
+.adm-card.hero { box-shadow: 0 1px 0 rgba(36,33,28,.06), 0 10px 24px -12px rgba(36,33,28,.22); }
+.adm-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 12px; padding: 20px 24px 12px; }
+.adm-card-head h2 { margin: 0; font-size: 17px; line-height: 26px; font-weight: 500; letter-spacing: 0.02em; }
+.adm-body { padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+.adm-sec { border-top: 1px solid var(--p-rule); padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+.adm-foot { border-top: 1px solid var(--p-rule); padding: 12px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--p-ink-soft); }
+.adm-bleed { margin: 0 -24px; }
+.adm-sub { display: block; font-size: 12px; line-height: 18px; color: var(--p-ink-soft); }
+.adm-cols { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.adm-cols > * { flex: 1 1 360px; }
+
+/* ---- 表 ---- */
+.adm-scroll { overflow-x: auto; }
+.adm-tbl { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; line-height: 22px; }
+.adm-tbl thead th { text-align: left; font-size: 12px; font-weight: 500; letter-spacing: 0.06em; color: var(--p-ink-soft); padding: 8px 16px; background: var(--p-sunk); border-top: 1px solid var(--p-rule); white-space: nowrap; }
+.adm-tbl td, .adm-tbl tbody th { text-align: left; padding: 12px 16px; border-top: 1px solid var(--p-rule); vertical-align: middle; }
+.adm-tbl tbody th { font-weight: 500; white-space: nowrap; }
+.adm-tbl th:first-child, .adm-tbl td:first-child { padding-left: 24px; }
+.adm-tbl th:last-child, .adm-tbl td:last-child { padding-right: 24px; }
+.adm-tbl.compact { min-width: 0; }
+
+/* ---- タグ・バー ---- */
+.adm-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; white-space: nowrap; }
+.adm-tag--change { background: var(--p-warning-wash); color: var(--p-warning); }
+.adm-tag--urgent { background: var(--p-danger-wash); color: var(--p-danger); }
+.adm-tag--normal { background: var(--p-sunk); color: var(--p-ink); }
+.adm-tag--ok { background: var(--p-success-wash); color: var(--p-success); }
+.adm-bar { height: 6px; border-radius: 999px; background: var(--p-sunk); overflow: hidden; }
+.adm-bar span { display: block; height: 100%; background: var(--p-ink); }
+
+/* ---- 要対応の行 ---- */
+.adm-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 16px 24px; border-top: 1px solid var(--p-rule); }
+.adm-alert__main { flex: 999 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.adm-alert__title { font-size: 15px; line-height: 24px; font-weight: 500; }
+.adm-alert__ack { flex: 1 1 140px; display: flex; flex-direction: column; gap: 6px; }
+.adm-alert__ops { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-empty { border-top: 1px solid var(--p-rule); padding: 16px 24px; display: flex; align-items: center; gap: 8px; color: var(--p-ink-soft); font-size: 14px; }
+.adm-empty svg { color: var(--p-success); }
+
+/* ---- 数字のタイル ---- */
+.adm-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--p-rule); border-top: 1px solid var(--p-rule); }
+.adm-metric { background: var(--p-raised); padding: 14px 24px 16px; display: flex; flex-direction: column; gap: 2px; }
+.adm-metric b { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.adm-metric b small { font-size: 14px; font-weight: 500; color: var(--p-ink-soft); margin-left: 2px; }
+
+/* ---- 運用状態の帯 ---- */
+.adm-status { border-radius: 2px; box-shadow: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 10px 20px; font-size: 14px; }
+.adm-status .stats { font-size: 14px; }
+
+/* ---- 区切りの行（コード・スイッチなど） ---- */
+.adm .panel { border-radius: 2px; }
+.adm .panel > div { padding: 8px 16px; }
+
+/* ---- 確認・編集のダイアログ（下からのシートではなく、中央に） ---- */
+.adm .scrim { align-items: center; padding: 16px; }
+.adm .sheet { max-width: 520px; max-height: 90dvh; border-radius: 24px 24px 2px 2px; padding: 24px; gap: 16px; animation: adm-pop 180ms ease-out; }
+.adm .sheet .grip { display: none; }
+.adm .sheet > .btn, .adm .sheet > .btn2 { width: 100%; }
+.adm-dlg-ops { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+@keyframes adm-pop { from { transform: translateY(8px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+
+/* ---- ログイン前（サイドバーなし・中央に1枚） ---- */
+.adm-solo { justify-content: center; align-items: flex-start; padding: 64px 16px; }
+.adm-solo > .adm-card { width: 100%; max-width: 440px; }
+.adm-solo .adm-card-head { padding: 28px 28px 8px; flex-direction: column; align-items: flex-start; gap: 2px; }
+.adm-solo .adm-card-head h1 { margin: 0; font-size: 22px; line-height: 34px; font-weight: 500; letter-spacing: 0.03em; }
+.adm-solo .adm-body { padding: 8px 28px 28px; }
+.adm-solo .btn, .adm-solo .btn2 { width: 100%; }
+
+/* ---- 狭い画面：サイドバーを上に回し、項目は横に並べる ---- */
+@media (max-width: 820px) {
+  .adm-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--p-rule); padding: 16px; gap: 12px; }
+  .adm-nav { flex-direction: row; flex-wrap: wrap; }
+  .adm-nav button { width: auto; padding-right: 14px; }
+  .adm-nav-sep { display: none; }
+  .adm-who { margin-top: 0; padding-top: 8px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+  .adm-main { padding: 20px 16px 40px; gap: 20px; }
+  .adm-clock { align-items: flex-start; }
+  .adm-clock b { font-size: 24px; line-height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm .sheet { animation: none; }
+}
+
+.adm .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.adm .btn.danger-fill { background: var(--p-danger); }
+.adm .btn.danger-fill:hover { background: #8e2a23; }
+.adm .adm-dlg-ops .btn, .adm .adm-dlg-ops .btn2 { width: auto; }
