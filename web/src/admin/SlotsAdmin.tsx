@@ -1,7 +1,8 @@
 // A-04 枠の登録（CSV 一括取込・個別編集・削除）と教員相談の紹介文
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { collection, orderBy, query } from 'firebase/firestore';
 import {
+  DEFAULTS,
   FACULTY_SLOT_ID,
   paths,
   type FacultyProfile,
@@ -14,7 +15,8 @@ import {
 } from '@nt/shared';
 import { errorMessage, toApiError } from '../lib/api';
 import { useQuery } from '../lib/hooks';
-import { Icon, Notice } from '../ui';
+import { Notice } from '../ui';
+import { AIcon } from './AIcon';
 import type { AdminEvent } from './Console';
 import { Card } from './Card';
 import { useConfirm } from './Confirm';
@@ -26,12 +28,20 @@ const CSV_HEADER = 'id,nickname,department,bio,tags,location,order';
 
 type Student = StudentSlotDoc & { id: string };
 
-export function SlotsAdmin({ session, event }: { session: AdminSession; event: AdminEvent }) {
+/** show: 学生の枠（一覧・追加・CSV）か教員相談の紹介か。addTick が増えるたびに「枠を足す」ダイアログを開く（見出しの主ボタン用） */
+export function SlotsAdmin({ session, event, show, addTick = 0 }: { session: AdminSession; event: AdminEvent; show: 'students' | 'faculty'; addTick?: number }) {
   const eid = event.id;
   const slots = useQuery<SlotDoc>(query(collection(session.db, paths.slots(eid)), orderBy('order')), `a-slots-edit:${eid}`);
   const [editing, setEditing] = useState<Student | 'new' | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { confirm, element } = useConfirm();
+
+  // 開いた時点の値と比べて増えたときだけ開く（画面を戻ってきたときに勝手に開かない）
+  const seenTick = useRef(addTick);
+  useEffect(() => {
+    if (addTick !== seenTick.current && show === 'students') setEditing('new');
+    seenTick.current = addTick;
+  }, [addTick, show]);
 
   const students = slots.status === 'ok' ? slots.data.filter((s): s is Student => s.kind === 'student') : [];
   const faculty = slots.status === 'ok' ? (slots.data.find((s) => s.id === FACULTY_SLOT_ID) as (FacultySlotDoc & { id: string }) | undefined) : undefined;
@@ -55,23 +65,26 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
         </Notice>
       )}
 
+      {show === 'students' && (
+      <>
       <Card
         title={`学生相談の枠（${students.length}）`}
         aside={
-          <button className="btn sm" onClick={() => setEditing('new')}>
-            <Icon name="plus" size={16} />
+          <button className="btn" onClick={() => setEditing('new')}>
+            <AIcon name="plus" />
             枠を足す
           </button>
         }
         bodyless
       >
-        <div className="adm-scroll">
-          <table className="adm-tbl">
+        <div className="scroll">
+          <table>
             <thead>
               <tr>
                 <th scope="col">位置</th>
                 <th scope="col">ニックネーム・所属</th>
                 <th scope="col">タグ</th>
+                <th scope="col">1組の目安</th>
                 <th scope="col">ID</th>
                 <th scope="col">
                   <span className="sr-only">操作</span>
@@ -84,9 +97,10 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
                   <td>{s.location ?? '—'}</td>
                   <td>
                     <b style={{ fontWeight: 500 }}>{s.profile.nickname}</b>
-                    <span className="adm-sub">{s.profile.department}</span>
+                    <span className="sub">{s.profile.department}</span>
                   </td>
                   <td className="small">{s.profile.tags.map((t) => `#${t}`).join(' ')}</td>
+                  <td className="small num">{s.consultMinutes != null ? `${s.consultMinutes}分` : `イベントの値（${event.consultMinutes}分）`}</td>
                   <td className="small">
                     <code>{s.id}</code>
                   </td>
@@ -116,16 +130,23 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
             </tbody>
           </table>
         </div>
-        {students.length === 0 && <div className="adm-foot">まだ枠がありません。「枠を足す」か、下の CSV で登録します。</div>}
+        {students.length === 0 && (
+          <p className="bm soft" style={{ margin: 0, padding: 24 }}>
+            まだ枠がありません。「枠を足す」か、下の CSV で登録します。
+          </p>
+        )}
       </Card>
 
       <CsvImport session={session} eid={eid} students={students} />
-      {faculty && <FacultyForm session={session} eid={eid} profile={faculty.profile} />}
+      </>
+      )}
+      {show === 'faculty' && faculty && <FacultyForm session={session} eid={eid} profile={faculty.profile} />}
 
       {editing && (
         <SlotEditor
           session={session}
           eid={eid}
+          eventConsultMinutes={event.consultMinutes}
           slot={editing === 'new' ? null : editing}
           nextOrder={students.reduce((m, s) => Math.max(m, s.order + 1), 0)}
           onClose={() => setEditing(null)}
@@ -152,13 +173,15 @@ function RowErrors({ rows }: { rows: SlotRowError[] }) {
   );
 }
 
-function SlotEditor({ session, eid, slot, nextOrder, onClose, onSaved }: { session: AdminSession; eid: string; slot: Student | null; nextOrder: number; onClose: () => void; onSaved: (text: string) => void }) {
+function SlotEditor({ session, eid, eventConsultMinutes, slot, nextOrder, onClose, onSaved }: { session: AdminSession; eid: string; eventConsultMinutes: number; slot: Student | null; nextOrder: number; onClose: () => void; onSaved: (text: string) => void }) {
   const [nickname, setNickname] = useState(slot?.profile.nickname ?? '');
   const [department, setDepartment] = useState(slot?.profile.department ?? '');
   const [bio, setBio] = useState(slot?.profile.bio ?? '');
   const [tags, setTags] = useState(slot?.profile.tags.join(' ') ?? '');
   const [location, setLocation] = useState(slot?.location ?? '');
   const [order, setOrder] = useState(slot?.order ?? nextOrder);
+  /** 1組の目安（分）。空欄はイベントの値 */
+  const [consult, setConsult] = useState(slot?.consultMinutes != null ? String(slot.consultMinutes) : '');
   const [error, setError] = useState<{ text: string; rows?: SlotRowError[] } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -172,6 +195,7 @@ function SlotEditor({ session, eid, slot, nextOrder, onClose, onSaved }: { sessi
       tags: tags.split(/[\s、,;；]+/).filter(Boolean),
       location: location.trim() || null,
       order,
+      consultMinutes: consult.trim() === '' ? null : Number(consult),
     };
     setBusy(true);
     setError(null);
@@ -212,6 +236,21 @@ function SlotEditor({ session, eid, slot, nextOrder, onClose, onSaved }: { sessi
             </label>
             <input id="sl-order" className="in" type="number" min={0} max={999} value={order} onChange={(e) => setOrder(Number(e.target.value))} />
           </div>
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="sl-consult">
+            1組の目安（分・{DEFAULTS.slotConsultMinutes.min}〜{DEFAULTS.slotConsultMinutes.max}）
+          </label>
+          <input
+            id="sl-consult"
+            className="in"
+            type="number"
+            min={DEFAULTS.slotConsultMinutes.min}
+            max={DEFAULTS.slotConsultMinutes.max}
+            value={consult}
+            onChange={(e) => setConsult(e.target.value)}
+            placeholder={`空欄はイベントの値（${eventConsultMinutes}分）`}
+          />
         </div>
         <div className="field">
           <label className="label" htmlFor="sl-dept">

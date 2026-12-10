@@ -15,7 +15,7 @@ import {
 } from '@nt/shared';
 import { call, errorMessage } from '../lib/api';
 import { navigate, useDoc, useNow } from '../lib/hooks';
-import { Chip, Header, Icon, Loading, Notice, Switch } from '../ui';
+import { Chip, Header, Icon, Loading, Logo, Notice, Switch } from '../ui';
 import type { VisitorContext } from './VisitorApp';
 
 const BASE_TITLE = document.title;
@@ -42,7 +42,8 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
   const ticket = useDoc<TicketDoc>(c.db, paths.ticket(eid, ticketId));
   const t = ticket.status === 'ok' ? ticket.data : null;
   const board = useDoc<BoardDoc>(c.db, paths.board(eid));
-  const slot = useDoc<SlotDoc>(c.db, t ? paths.slot(eid, t.slotId) : null);
+  // ticket の到着を待たずに枠を購読するため、発券時に覚えた slotId を先に使う（ticket が届いたらそちらを優先）
+  const slot = useDoc<SlotDoc>(c.db, t ? paths.slot(eid, t.slotId) : ctx.slotHint ? paths.slot(eid, ctx.slotHint) : null);
   const now = useNow();
   const alerts = useCallAlerts(t);
   const wake = useWakeLock();
@@ -68,9 +69,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
   if (t.state === 'completed') {
     return (
       <main className="page door">
-        <span className="ring" aria-label="明治学院大学">
-          MG
-        </span>
+        <Logo variant="ring" height={64} className="door-ring" />
         <div className="seal" aria-label="完了の印">
           完了
         </div>
@@ -122,21 +121,41 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
   const s = slot.status === 'ok' ? slot.data : null;
   const dest = t.slotId === FACULTY_SLOT_ID ? '教員相談' : s?.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}（${s.profile.department}）` : '学生相談';
   const left = t.returnDeadline ? t.returnDeadline.toMillis() - now : 0;
+  /** 保留の残りが3分以下 */
+  const urgent = left <= 180_000;
   const cancelable = (CANCELABLE_TICKET_STATES as readonly string[]).includes(t.state);
 
   return (
     <main className="page">
       <Header eyebrow="整理券 · YOUR TICKET" />
-      <div className="card hero">
+      <div className={`card hero${t.state === 'skipped' ? ' on-hold' : ''}`}>
+        {t.state === 'skipped' && (
+          <div className={`hold-band${urgent ? ' urgent' : ''}`} role="timer" aria-label="保留の残り時間">
+            <span className="hold-label">
+              <Icon name="alert" size={20} />
+              保留中
+            </span>
+            <b className="hold-time">{formatDuration(left)}</b>
+          </div>
+        )}
         <div className="tk-top">
           <div className="between" style={{ alignItems: 'flex-start' }}>
-            <span className="tk-no">
-              <span style={{ fontSize: 20, fontWeight: 500 }}>No.</span>
-              <b>{t.number}</b>
-            </span>
-            <div className="seal" aria-label="受付の印">
-              受付
+            <div className="col" style={{ gap: 2 }}>
+              <span className="tk-no">
+                <span style={{ fontSize: 20, fontWeight: 500 }}>No.</span>
+                <b>{t.number}</b>
+              </span>
+              <span className="hl">{t.callName}さん</span>
             </div>
+            {t.state === 'skipped' ? (
+              <div className={`seal hold${urgent ? ' urgent' : ''}`} aria-label="保留の印">
+                保留
+              </div>
+            ) : (
+              <div className="seal" aria-label="受付の印">
+                受付
+              </div>
+            )}
           </div>
           <div className="col" style={{ gap: 2 }}>
             <span className="eyebrow">ご案内先</span>
@@ -152,7 +171,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
             {t.state === 'in_progress' && <Chip kind="progress">ご相談中</Chip>}
             {t.state === 'skipped' && (
               <Chip kind="skipped" icon="clock">
-                あと {formatDuration(left)} のうちにお越しください
+                {boothText(t)} へお越しください
               </Chip>
             )}
           </div>
@@ -210,10 +229,10 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
           {t.state === 'in_progress' && <p className="p span2">{boothText(t)} でご相談中です。</p>}
           {t.state === 'skipped' && (
             <p className="p span2">
-              お呼びした時にお姿が見えませんでした。
+              お呼びしましたが、お姿が見えなかったため保留にしています。
               {left > 0 ? (
                 <>
-                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b> のうちに {boothText(t)} へお越しいただければ、スタッフが列の先頭に戻してご案内します。
+                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b>（保留から{event.skipReturnMinutes}分）のうちに {boothText(t)} へお越しいただければ、スタッフが列の先頭に戻してご案内します。
                 </>
               ) : (
                 'お越しいただける時間を過ぎました。まもなくこの整理券は使えなくなります。'
@@ -297,6 +316,9 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
       )}
 
       {confirmCancel && <CancelConfirm ctx={ctx} ticketId={ticketId} number={t.number} onClose={() => setConfirmCancel(false)} />}
+      {t.state === 'skipped' && alerts.showHold && (
+        <HoldBanner t={t} left={left} onAck={alerts.ackHold} />
+      )}
       {t.state === 'calling' && alerts.showCall && (
         <CallBanner
           t={t}
@@ -324,13 +346,15 @@ function CallBanner({ t, nickname, skipReturnMinutes, onAck }: { t: TicketDoc; n
           <Icon name="bell" size={16} />
           お呼び出し · NOW CALLING
         </span>
-        <span className="mg">MG</span>
+        <Logo variant="symbol" tone="white" />
       </div>
       <div className="col" style={{ marginTop: 12, gap: 2 }}>
         <span id="call-title" style={{ fontSize: 26, lineHeight: '38px', fontWeight: 500, letterSpacing: '.04em' }}>
+          {t.callName}さん
+          <br />
           お呼び出しです
         </span>
-        <span className="hl">整理券 No.{t.number} の方</span>
+        <span className="hl">整理券 No.{t.number}</span>
       </div>
       <div className="call-win">
         <span className="eyebrow" style={{ color: 'var(--p-ink)' }}>
@@ -351,6 +375,43 @@ function CallBanner({ t, nickname, skipReturnMinutes, onAck }: { t: TicketDoc; n
         いま向かいます
       </button>
       <p className="on-ink-soft">間に合わなかった場合も、{skipReturnMinutes}分以内にお越しいただければ先頭でご案内します。</p>
+    </div>
+  );
+}
+
+/** 保留に変わった瞬間の全画面シート（呼出と同じ作り） */
+function HoldBanner({ t, left, onAck }: { t: TicketDoc; left: number; onAck: () => void }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => btn.current?.focus(), []);
+  return (
+    <div className="call hold-sheet" role="alertdialog" aria-modal="true" aria-labelledby="hold-title" aria-describedby="hold-desc">
+      <div className="between">
+        <span className="eyebrow">
+          <Icon name="alert" size={16} />
+          保留 · ON HOLD
+        </span>
+        <Logo variant="symbol" tone="white" />
+      </div>
+      <div className="col" style={{ marginTop: 12, gap: 2 }}>
+        <span id="hold-title" style={{ fontSize: 26, lineHeight: '38px', fontWeight: 500, letterSpacing: '.04em' }}>
+          {t.callName}さん
+          <br />
+          保留になりました
+        </span>
+        <span className="hl">整理券 No.{t.number}</span>
+      </div>
+      <div className="hold-clock">
+        <span className="eyebrow">残り時間</span>
+        <b className="num">{formatDuration(left)}</b>
+      </div>
+      <p className="p" id="hold-desc">
+        お呼びしましたが、お姿が見えませんでした。あと <b className="num">{formatDuration(left)}</b> のうちに {boothText(t)} へお越しください。
+      </p>
+      <div className="grow" />
+      <button ref={btn} className="btn-on-ink" onClick={onAck}>
+        わかりました
+      </button>
+      <p className="on-ink-soft">お越しいただければ、スタッフが列の先頭に戻してご案内します。</p>
     </div>
   );
 }
@@ -401,6 +462,22 @@ function useCallAlerts(t: TicketDoc | null) {
   const [ackedAt, setAckedAt] = useState<number | null>(null);
   const calledAt = t?.state === 'calling' ? (t.calledAt?.toMillis() ?? 0) : null;
   const prev = useRef<number | null>(null);
+  /** 保留（skippedAt で区別。復帰してまた保留になったらまた出す） */
+  const skippedAt = t?.state === 'skipped' ? (t.skippedAt?.toMillis() ?? 0) : null;
+  const [holdAckedAt, setHoldAckedAt] = useState<number | null>(null);
+  const prevHold = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (skippedAt !== null && skippedAt !== prevHold.current) {
+      try {
+        navigator.vibrate?.([500, 200, 500, 200, 500]);
+      } catch {
+        /* 振動できない端末（iOS） */
+      }
+      if (audio.current) beep(audio.current);
+    }
+    prevHold.current = skippedAt;
+  }, [skippedAt]);
 
   useEffect(() => {
     if (calledAt !== null && calledAt !== prev.current) {
@@ -415,11 +492,11 @@ function useCallAlerts(t: TicketDoc | null) {
   }, [calledAt]);
 
   useEffect(() => {
-    document.title = calledAt !== null && t ? `【呼出】No.${t.number}` : BASE_TITLE;
+    document.title = calledAt !== null && t ? `【呼出】No.${t.number}` : skippedAt !== null && t ? `【保留】No.${t.number}` : BASE_TITLE;
     return () => {
       document.title = BASE_TITLE;
     };
-  }, [calledAt, t]);
+  }, [calledAt, skippedAt, t]);
 
   function setSound(on: boolean) {
     setSoundState(on);
@@ -448,6 +525,8 @@ function useCallAlerts(t: TicketDoc | null) {
     setSound,
     test,
     showCall: calledAt !== null && ackedAt !== calledAt && !arrived,
+    showHold: skippedAt !== null && holdAckedAt !== skippedAt,
+    ackHold: () => setHoldAckedAt(skippedAt),
     ack: () => setAckedAt(calledAt),
     reopen: () => setAckedAt(null),
   };

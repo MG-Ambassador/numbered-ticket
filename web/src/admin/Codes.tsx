@@ -1,6 +1,6 @@
 // A-03 コードの表示・再発行。表示も再発行も auditLog に残る
 import { Fragment, useState } from 'react';
-import { entryUrl, formatCode, type ViewCodesResponse } from '@nt/shared';
+import { entryUrl, eventHasFaculty, eventHasStudents, formatCode, type ViewCodesResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Notice } from '../ui';
 import type { AdminEvent } from './Console';
@@ -23,6 +23,8 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
     }
   }
 
+  const hasStudents = eventHasStudents(event);
+  const hasFaculty = eventHasFaculty(event);
   const url = codes ? entryUrl(location.origin, codes.entryCode) : null;
   const reissue = (kind: 'entry' | 'faculty' | 'slot', slotId?: string, label?: string) =>
     confirm({
@@ -38,7 +40,7 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
     });
 
   return (
-    <Card title="入場コードとスタッフコード" aside="表示すると操作の記録に残ります。人に見られない場所で開いてください。" hero>
+    <Card title="入場コードとスタッフコード" aside="表示すると操作の記録に残ります。人に見られない場所で開いてください。">
       {element}
       {error && (
         <Notice kind="danger" icon="alert">
@@ -62,19 +64,25 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
                 作り直す
               </button>
             </div>
-            <hr />
-            <div>
-              <span>
-                教員のスタッフコード（8桁・教員共通）
-                <br />
-                <b className="big num">{formatCode(codes.facultyCode)}</b>
-              </span>
-              <button className="btn2" onClick={() => reissue('faculty')}>
-                作り直す
-              </button>
-            </div>
+            {hasFaculty && codes.facultyCode && (
+              <>
+                <hr />
+                <div>
+                  <span>
+                    教員のスタッフコード（8桁・教員共通）
+                    <br />
+                    <b className="big num">{formatCode(codes.facultyCode)}</b>
+                  </span>
+                  <button className="btn2" onClick={() => reissue('faculty')}>
+                    作り直す
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-          <span className="hl" style={{ fontSize: 15, marginTop: 8 }}>学生枠のスタッフコード（8桁・枠ごと）</span>
+          {hasStudents && (
+            <>
+          <span className="hl" style={{ marginTop: 8 }}>学生枠のスタッフコード（8桁・枠ごと）</span>
           <p className="small p">枠ごとに違うコードです。担当の学生には、その枠のコードだけを伝えてください。そのコードでログインした端末は、その枠だけを操作できます。</p>
           {codes.slotCodes.length === 0 ? (
             <p className="small p">学生枠がまだありません。枠を登録すると、ここにコードが出ます。</p>
@@ -96,6 +104,8 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
                 </Fragment>
               ))}
             </div>
+          )}
+            </>
           )}
           <div className="field">
             <span className="label">ポスターの QR に入れる URL</span>

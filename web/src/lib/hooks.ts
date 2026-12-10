@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { onIdTokenChanged, type Auth, type User } from 'firebase/auth';
+import { onIdTokenChanged, signOut, type Auth, type User } from 'firebase/auth';
 import { doc, onSnapshot, type Firestore, type Query } from 'firebase/firestore';
 
 export interface AuthState {
@@ -16,8 +16,15 @@ export function useAuthState(auth: Auth): AuthState {
     () =>
       onIdTokenChanged(auth, async (user) => {
         if (!user) return setState({ ready: true, user: null, claims: {} });
-        const t = await user.getIdTokenResult();
-        setState({ ready: true, user, claims: t.claims });
+        try {
+          const t = await user.getIdTokenResult();
+          setState({ ready: true, user, claims: t.claims });
+        } catch {
+          // 保存されていたログインが無効（取り消し・期限切れのリフレッシュトークンなど）。
+          // 読み込み中のまま止まらないよう、ログアウトして入り直してもらう
+          setState({ ready: true, user: null, claims: {} });
+          void signOut(auth).catch(() => {});
+        }
       }),
     [auth],
   );

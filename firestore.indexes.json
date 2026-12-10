@@ -16,11 +16,20 @@
         { "fieldPath": "state", "order": "ASCENDING" },
         { "fieldPath": "returnDeadline", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "tickets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "number", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [
     { "collectionGroup": "tickets", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "tickets", "fieldPath": "memo", "indexes": [] },
+    { "collectionGroup": "tickets", "fieldPath": "callName", "indexes": [] },
     { "collectionGroup": "visitors", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "staff", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "auditLog", "fieldPath": "expireAt", "ttl": true, "indexes": [] },

@@ -2,7 +2,7 @@
 // エラーは HttpsError で返し、details.reason に下の ErrorReason を入れる。
 import type { OperatorRole } from './roles.js';
 import type { Grade } from './index.js';
-import type { FacultyProfile, StaffRole, StatsDoc } from './model.js';
+import type { EventKind, FacultyProfile, StaffRole, StatsDoc } from './model.js';
 
 export const FUNCTION_NAMES = {
   enterEvent: 'enterEvent',
@@ -41,6 +41,8 @@ export interface EnterEventResponse {
 /** V-03 発券 */
 export interface IssueTicketRequest {
   slotId: string;
+  /** 呼び名（必須・前後の空白を除いて1〜10字、改行・制御文字不可） */
+  callName: string;
   grade: Grade | null;
   themes: string[];
   memo: string | null;
@@ -98,6 +100,8 @@ export interface SetQueueLimitRequest {
 // ---------------------------------------------------------------------------
 
 export interface EventSettings {
+  /** イベントの種類。作成時に必須で、あとから変えられない */
+  kind: EventKind;
   title: string;
   /** ISO 8601（例: 2027-03-20T10:00:00+09:00） */
   opensAt: string;
@@ -117,7 +121,12 @@ export interface StudentSlotInput {
   tags: string[];
   location: string | null;
   order: number;
+  /** 1組の目安（分、1〜60）。null・省略はイベントの値 */
+  consultMinutes?: number | null;
 }
+
+export const QUEUE_ACTIONS = ['call', 'start', 'complete', 'hold', 'return'] as const;
+export type QueueAction = (typeof QUEUE_ACTIONS)[number];
 
 export type AdminRequest =
   /** A-01: ログインしている自分の情報（ロール・初回パスワード変更が必要か） */
@@ -132,9 +141,12 @@ export type AdminRequest =
   /** reset: 仮パスワードを再発行 / disable: 利用停止 / enable: 利用再開。いずれも対象者のログインを無効にする */
   | { op: 'operatorAction'; loginId: string; action: 'reset' | 'disable' | 'enable' }
   | { op: 'setOperatorRole'; loginId: string; role: OperatorRole }
+  /** 運営ID・表示名の変更。自分自身は責任者以上、他人は manageableRoles の範囲。ID を変えると対象者のログインは全部無効（再ログイン） */
+  | { op: 'updateOperator'; loginId: string; newLoginId?: string; displayName?: string }
   /** A-02 */
   | { op: 'createEvent'; settings: EventSettings }
-  | { op: 'updateEvent'; eid: string; settings: Partial<EventSettings> }
+  /** kind は作成時に固定。settings に kind が含まれていたら invalidInput */
+  | { op: 'updateEvent'; eid: string; settings: Partial<Omit<EventSettings, 'kind'>> }
   /** A-03: 表示と再発行は auditLog に残す */
   | { op: 'viewCodes'; eid: string }
   /** slot は slotId の学生枠のコードだけを作り直す */
@@ -148,7 +160,9 @@ export type AdminRequest =
   | { op: 'openEvent'; eid: string }
   | { op: 'closeEvent'; eid: string }
   | { op: 'setGlobalPaused'; eid: string; paused: boolean }
-  | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number }
+  | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number; consultMinutes?: number | null; adminManaged?: boolean }
+  /** 管理者が PC から学生枠の列を操作する（queue.operate）。call 以外は ticketId 必須。学生枠のみ */
+  | { op: 'queueAction'; eid: string; slotId: string; action: QueueAction; ticketId?: string }
   | { op: 'forceRelease'; eid: string; slotId: string; staffUid: string }
   /** A-06・A-07 */
   | { op: 'dashboard'; eid: string }
@@ -193,6 +207,14 @@ export interface OperatorActionResponse {
   temporaryPassword?: string;
 }
 
+export interface UpdateOperatorResponse {
+  /** 変更後の運営ID */
+  loginId: string;
+  displayName: string;
+  /** ID を変えた。対象者のログインは無効になるので、本人は新しい ID で再ログインする */
+  idChanged: boolean;
+}
+
 export interface CreateEventResponse {
   eid: string;
 }
@@ -204,7 +226,8 @@ export interface SlotCodeEntry {
 }
 export interface ViewCodesResponse {
   entryCode: string;
-  facultyCode: string;
+  /** ブース型のイベントは null（教員コードなし） */
+  facultyCode: string | null;
   /** 学生枠の並び順 */
   slotCodes: SlotCodeEntry[];
 }
@@ -272,7 +295,7 @@ export const ERROR_REASONS = {
   busy: '対応中の方がいます',
   /** スタッフ: 待っている方がいない */
   queueEmpty: '待っている方はいません',
-  /** スタッフ: スキップから復帰できる時間を過ぎた */
+  /** スタッフ: 保留から復帰できる時間を過ぎた */
   returnExpired: '復帰できる時間を過ぎています',
   /** 管理者: URL・SNS の ID を含む入力（A-04） */
   containsContact: 'URL や SNS の ID は登録できません',
@@ -286,6 +309,12 @@ export const ERROR_REASONS = {
   passwordPolicy: '新しいパスワードは現在と異なる15〜128文字で入力してください',
   operatorExists: 'この運営IDはすでに使われています',
   operatorNotFound: 'アカウントが見つかりません',
+  /** 運営ID の変更先がすでに使われている */
+  loginIdTaken: 'この運営IDはすでに使われています',
+  /** 単一型（教員相談）のイベントに学生ブースは登録できない */
+  noStudentSlots: 'このイベントは教員相談（単一型）のため学生ブースは登録できません',
+  /** ブース型（学生相談）のイベントに教員相談の編集・コード再発行はできない */
+  noFacultySlot: 'このイベントは学生個別相談（ブース型）のため教員相談はありません',
   /** 自分自身の停止・再発行・ロール変更はできない */
   selfOperation: '自分自身には行えない操作です',
   /** 仮パスワードのまま。パスワードを変えるまでほかの操作はできない */

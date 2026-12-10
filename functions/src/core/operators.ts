@@ -29,6 +29,7 @@ import {
   type OperatorLoginResponse,
   type OperatorRole,
   type OperatorSummary,
+  type UpdateOperatorResponse,
 } from '@nt/shared';
 import type { Caller, Deps } from './context.js';
 import { fail } from './errors.js';
@@ -201,7 +202,8 @@ export async function createOperator(
   const created = await db.runTransaction(async (tx) => {
     if ((await tx.get(ref)).exists) return false;
     const stamp = Timestamp.fromDate(now);
-    const doc: OperatorDoc = { loginId, displayName, role, passwordHash, active: true, mustChange: true, version: 1, createdAt: stamp, updatedAt: stamp };
+    // version は作成時刻（ミリ秒）から始める。ID の変更で空いた旧 ID を作り直しても、旧 ID の古いログイン（小さい version）と重ならない
+    const doc: OperatorDoc = { loginId, displayName, role, passwordHash, active: true, mustChange: true, version: now.getTime(), createdAt: stamp, updatedAt: stamp };
     tx.set(ref, doc);
     tx.set(auditRef(db), auditDoc(ctx.loginId, 'operator_create', loginId, 1, now));
     return true;
@@ -271,4 +273,57 @@ export async function setOperatorRole(
     tx.set(auditRef(db), auditDoc(ctx.loginId, `operator_role_${currentRole}_to_${role}`, loginId, version, now));
   });
   return { loginId, role };
+}
+
+/**
+ * 運営ID・表示名の変更。
+ * - 権限: 自分自身は（責任者以上＝accounts.manage を持つ人）ID・名前とも可。他人は manageableRoles に対象のロールが含まれるときだけ
+ * - 名前: version は上げない（ログインは維持）
+ * - ID: operators のドキュメント ID が loginId なので、新 ID のドキュメントを作って旧を消す（version+1）。
+ *   カスタムトークンの uid・クレームは旧 ID なので、旧 ID のログインはすべて無効になる（本人は新 ID で再ログイン）。
+ *   auditLog・operatorAudit の actor / target は旧 ID のまま残す（履歴は当時の ID で読む）
+ */
+export async function updateOperator(
+  deps: Deps,
+  ctx: OperatorContext,
+  req: Extract<AdminRequest, { op: 'updateOperator' }>,
+): Promise<UpdateOperatorResponse> {
+  const loginId = normalizeLoginId(req.loginId);
+  if (!loginId) fail('not-found', 'operatorNotFound');
+  const newLoginId = req.newLoginId === undefined ? null : normalizeLoginId(req.newLoginId);
+  if (req.newLoginId !== undefined && !newLoginId) fail('invalid-argument', 'invalidInput');
+  const displayName = req.displayName === undefined ? null : displayNameOf(req.displayName);
+  if (newLoginId === null && displayName === null) fail('invalid-argument', 'invalidInput');
+  const self = loginId === ctx.loginId;
+  const allowed = manageableRoles(ctx.role);
+
+  const { db } = deps;
+  const now = deps.now();
+  const stamp = Timestamp.fromDate(now);
+  const ref = db.doc(paths.operator(loginId));
+  const renameTo = newLoginId !== null && newLoginId !== loginId ? newLoginId : null;
+  const newRef = renameTo ? db.doc(paths.operator(renameTo)) : null;
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const taken = newRef ? await tx.get(newRef) : null;
+    if (!snap.exists) fail('not-found', 'operatorNotFound');
+    const current = snap.data() as OperatorDoc;
+    if (!self && !allowed.includes(normalizeRole(current.role))) fail('permission-denied', 'forbidden');
+    if (taken?.exists) fail('already-exists', 'loginIdTaken');
+
+    const nameChanged = displayName !== null && displayName !== current.displayName;
+    const nextName = displayName ?? current.displayName;
+    if (renameTo && newRef) {
+      const version = current.version + 1;
+      const doc: OperatorDoc = { ...current, loginId: renameTo, displayName: nextName, version, updatedAt: stamp };
+      tx.create(newRef, doc);
+      tx.delete(ref);
+      tx.set(auditRef(db), auditDoc(ctx.loginId, 'operator_rename_id', `${loginId}→${renameTo}`, version, now));
+      if (nameChanged) tx.set(auditRef(db), auditDoc(ctx.loginId, 'operator_rename_display', renameTo, version, now));
+    } else if (nameChanged) {
+      tx.update(ref, { displayName: nextName, updatedAt: stamp });
+      tx.set(auditRef(db), auditDoc(ctx.loginId, 'operator_rename_display', loginId, current.version, now));
+    }
+    return { loginId: renameTo ?? loginId, displayName: nextName, idChanged: renameTo !== null };
+  });
 }

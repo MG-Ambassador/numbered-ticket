@@ -333,7 +333,7 @@ async function visitor(deadline: number): Promise<Outcome> {
     let issued: IssueTicketResponse | null = null;
     for (const slotId of choices) {
       try {
-        issued = await c.call(FUNCTION_NAMES.issueTicket, { slotId, grade: '高校3年', themes: [THEMES[0]], memo: null });
+        issued = await c.call(FUNCTION_NAMES.issueTicket, { slotId, callName: 'テスト', grade: '高校3年', themes: [THEMES[0]], memo: null });
         break;
       } catch (e) {
         // 上限・停止・準備中なら別の列に回る。それ以外（時間切れ・混雑など）はエラー

@@ -4,7 +4,7 @@ import { applicationDefault } from 'firebase-admin/app';
 import { REGION } from '@nt/shared';
 
 /** 常駐台数を自動切替する Cloud Run サービス名（Cloud Functions v2 の issueTicket / callNext） */
-const HOT_SERVICES = ['issueticket', 'callnext'] as const;
+const HOT_SERVICES = ['issueticket', 'callnext', 'enterevent', 'stafflogin'] as const;
 const JST_OFFSET_MS = 9 * 60 * 60_000;
 
 function projectId(): string | null {

@@ -22,7 +22,8 @@ button, input, textarea, select { font-family: inherit; }
 .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .eyebrow { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--p-ink-soft); }
-.mg { font-size: 18px; font-weight: 700; letter-spacing: 0.06em; }
+.logo-img { display: block; max-width: 100%; }
+.door-ring { margin-bottom: 16px; }
 .t1 { margin: 0; font-size: 26px; line-height: 38px; font-weight: 500; letter-spacing: 0.04em; }
 .t2 { margin: 0; font-size: 20px; line-height: 30px; font-weight: 500; letter-spacing: 0.03em; }
 .hl { font-size: 17px; line-height: 26px; font-weight: 500; }
@@ -120,9 +121,22 @@ legend { padding: 0; margin-bottom: 8px; }
 .tk-bottom .span2 { grid-column: span 2; }
 .big { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .seal { width: 64px; height: 64px; flex-shrink: 0; border: 2px solid var(--p-ink); border-radius: 999px; display: flex; align-items: center; justify-content: center; transform: rotate(-8deg); font-size: 15px; font-weight: 700; letter-spacing: 0.1em; color: var(--p-ink); animation: stamp 420ms cubic-bezier(.2,.8,.2,1); }
+/* 保留（来場者）：警告色の帯と大きいカウントダウン。残り3分以下で色を強める */
+.card.on-hold { border-color: var(--p-warning); overflow: hidden; }
+.hold-band { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; background: var(--p-warning-wash); color: var(--p-warning); border-bottom: 2px solid var(--p-warning); }
+.hold-label { display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 700; letter-spacing: 0.08em; }
+.hold-time { font-size: 44px; line-height: 48px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.hold-band.urgent { background: var(--p-danger); color: var(--p-raised); border-bottom-color: var(--p-danger); }
+.seal.hold { border-color: var(--p-warning); color: var(--p-warning); }
+.seal.hold.urgent { border-color: var(--p-danger); color: var(--p-danger); }
+.hold-sheet { background: var(--p-warning); }
+.hold-sheet .eyebrow { color: var(--p-raised); }
+.hold-clock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px 0; border-radius: 2px; background: var(--p-raised); color: var(--p-warning); }
+.hold-clock .eyebrow { color: var(--p-ink-soft); }
+.hold-clock b { font-size: 72px; line-height: 80px; font-weight: 700; }
+.hold-sheet .on-ink-soft { color: var(--p-raised); }
 @keyframes stamp { from { transform: scale(1.7) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(-8deg); opacity: 1; } }
 .door { align-items: center; text-align: center; padding-top: 56px; gap: 20px; }
-.ring { width: 64px; height: 64px; border: 1px solid var(--p-ink); border-radius: 999px; display: flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: 0.06em; }
 .display { margin: 0; font-size: 30px; line-height: 44px; font-weight: 300; letter-spacing: 0.04em; }
 .dfo { font-size: 12px; letter-spacing: 0.2em; color: var(--p-ink-soft); }
 .arch { width: 150px; height: 180px; border-radius: 9999px 9999px 2px 2px; background: var(--p-light); border: 1px solid var(--p-rule); display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }

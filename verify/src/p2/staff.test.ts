@@ -3,6 +3,7 @@
 import { Timestamp } from 'firebase-admin/firestore';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULTS,
   FACULTY_SLOT_ID,
   paths,
   type AuditLogDoc,
@@ -54,7 +55,7 @@ async function setup(opts: { slotId?: string; n?: number; studentSlots?: SeedOpt
   await seedVisitors('e1', uids);
   const ids: string[] = [];
   for (const u of uids) {
-    ids.push((await visitor.issueTicket(deps, visitorCaller(u), { slotId, grade: null, themes: [], memo: 'メモ' })).ticketId);
+    ids.push((await visitor.issueTicket(deps, visitorCaller(u), { slotId, callName: 'テスト', grade: null, themes: [], memo: 'メモ' })).ticketId);
   }
   return ids;
 }
@@ -257,8 +258,8 @@ describe('S-04 呼出・開始・完了', () => {
     await seedVisitors('e1', ['late1', 'late2']);
     await Promise.all([
       ...FAC.map((f) => staff.callNext(deps, f)),
-      visitor.issueTicket(deps, visitorCaller('late1'), { slotId: FACULTY_SLOT_ID, grade: null, themes: [], memo: null }),
-      visitor.issueTicket(deps, visitorCaller('late2'), { slotId: FACULTY_SLOT_ID, grade: null, themes: [], memo: null }),
+      visitor.issueTicket(deps, visitorCaller('late1'), { slotId: FACULTY_SLOT_ID, callName: 'テスト', grade: null, themes: [], memo: null }),
+      visitor.issueTicket(deps, visitorCaller('late2'), { slotId: FACULTY_SLOT_ID, callName: 'テスト', grade: null, themes: [], memo: null }),
       visitor.cancelTicket(deps, visitorCaller('q3'), { ticketId: ids[3]! }),
     ]);
     const queue = await queueOf(FACULTY_SLOT_ID);
@@ -296,12 +297,12 @@ describe('S-04 呼出・開始・完了', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('S-05 不在スキップと復帰', () => {
-  it('スキップで列から外れ、10分以内の復帰で先頭へ（上限を超えてもよい）', async () => {
+describe('S-05 保留と復帰', () => {
+  it('スキップで列から外れ、既定の復帰時間（15分）以内の復帰で先頭へ（上限を超えてもよい）', async () => {
     await seedEvent({ studentSlots: [{ id: 's1', queueLimit: 2 }] });
     await seedStaff('e1', [{ uid: 'staff-s1', role: 'student', slotId: 's1' }]);
     await seedVisitors('e1', ['a', 'b', 'c']);
-    const issue = (u: string) => visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', grade: null, themes: [], memo: null });
+    const issue = (u: string) => visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null });
     const a = await issue('a');
     await issue('b');
     await staff.callNext(deps, S1);
@@ -309,7 +310,7 @@ describe('S-05 不在スキップと復帰', () => {
 
     const skipped = await ticketOf(a.ticketId);
     expect(skipped).toMatchObject({ state: 'skipped', booth: 'A-1' });
-    expect(skipped.returnDeadline!.toMillis()).toBe(NOW.getTime() + 10 * 60_000);
+    expect(skipped.returnDeadline!.toMillis()).toBe(NOW.getTime() + DEFAULTS.skipReturnMinutes * 60_000);
     expect((await read<VisitorDoc>(paths.visitor('e1', 'a'))).activeTicketId).toBe(a.ticketId);
     await issue('c'); // 上限 2 まで埋める
 
@@ -325,7 +326,7 @@ describe('S-05 不在スキップと復帰', () => {
     const [t1] = await setup({ n: 1 });
     await staff.callNext(deps, S1);
     await staff.skipTicket(deps, S1, { ticketId: t1! });
-    await expectReason(staff.returnTicket(makeDeps(new Date(NOW.getTime() + 10 * 60_000 + 1)), S1, { ticketId: t1! }), 'returnExpired');
+    await expectReason(staff.returnTicket(makeDeps(new Date(NOW.getTime() + DEFAULTS.skipReturnMinutes * 60_000 + 1)), S1, { ticketId: t1! }), 'returnExpired');
   });
 
   it('スキップ中の来場者はキャンセルでき、スキップ一覧からも外れる', async () => {
@@ -353,11 +354,11 @@ describe('S-07 受付停止・S-08 列の上限', () => {
     await seedVisitors('e1', ['p']);
     await staff.setSlotPaused(deps, S1, { paused: true });
     expect(await boardOf('s1')).toMatchObject({ status: 'paused', pauseReason: 'staff' });
-    await expectReason(visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', grade: null, themes: [], memo: null }), 'slotPaused');
+    await expectReason(visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null }), 'slotPaused');
     await expect(staff.callNext(deps, S1)).resolves.toMatchObject({ number: 101 });
 
     await staff.setSlotPaused(deps, S1, { paused: false });
-    await expect(visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', grade: null, themes: [], memo: null })).resolves.toBeTruthy();
+    await expect(visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null })).resolves.toBeTruthy();
   });
 
   it('教員スタッフは教員相談の列を停止できる（ブース未設定でも可）', async () => {
@@ -394,7 +395,7 @@ describe('S-07 受付停止・S-08 列の上限', () => {
     await seedVisitors('e1', ['over']);
     await staff.setQueueLimit(deps, S1, { queueLimit: 2 });
     expect((await queueOf('s1')).waiting).toHaveLength(3);
-    await expectReason(visitor.issueTicket(deps, visitorCaller('over'), { slotId: 's1', grade: null, themes: [], memo: null }), 'full');
+    await expectReason(visitor.issueTicket(deps, visitorCaller('over'), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null }), 'full');
   });
 
   it('来場者のクレームではスタッフの操作はできない', async () => {

@@ -27,6 +27,10 @@
 
 **例外**: 「開場中か」は `get(events/{eid})` で、「学生スタッフが枠を占有しているか」は `get(slots/{slotId})` で判定する。どちらも当日に変わる値で、クレームでは即時に反映できないため。開場中かの判定は 7.4-4 で、閉場すると購読が止まることを確認済み。
 
+### 1b. イベントの種類（`events/{eid}.kind`）
+
+作成時に `'booth'`（ブース型・学生個別相談）か `'single'`（単一型・教員個別相談）を決め、あとから変えない。ブース型は学生枠だけで、教員枠（`slots/faculty`・`queues/faculty`）・board の教員項目・教員コードを持たない（`secrets/codes.facultyCode` は `string | null` で、ブース型は `null`）。単一型は教員枠だけ。`kind` が無い既存のイベントは両方を持つものとして扱う（`eventHasStudents` / `eventHasFaculty`）。`events/{eid}` は自イベントの全員が読めるので、来場者・スタッフもルールの変更なしで種類を知れる（board には載せない）。
+
 ### 2. 読める範囲（設計書 5.1 の解釈）
 
 | パス | 読める人 |
@@ -50,10 +54,18 @@
 
 学年・テーマは統計に使うので閉場＋1時間まで残し、自由記述の `memo` だけを完了・キャンセル・閉場で `null` にする。`memo` は索引の対象から外した。
 
+**呼び名（`callName`、2026-12）**: 発券時に必須で入れる 1〜10字（前後の空白を除く・改行や制御文字は不可）。スタッフ・管理者の画面と呼出に使う。統計には入れない。閉場では消さず、閉場＋1時間の削除（`purgeEvent`）でドキュメントごと消える。索引の対象から外した。
+
+### 3-2. 枠の追加フィールド（2026-12）
+
+- `consultMinutes: number | null`（1〜60）: ブースごとの1組の目安。`null` はイベントの `consultMinutes`。無いドキュメントも `null` 扱い。`board.avgConsultSeconds` は枠の値があればそれを優先（なければ実績の平均→イベントの値）
+- `adminManaged: boolean`（学生枠のみ。無ければ `false`）: 管理者が PC から列を運用する枠。`true` なら占有者がいなくても board を「準備中」にせず、`activeBooths` は 1
+
 ### 4. 索引と TTL
 
 - `tickets (slotId, state, number)`: スタッフの待機リスト
-- `tickets (state, returnDeadline)`: 定期処理でスキップ期限切れを探す
+- `tickets (state, returnDeadline)`: 定期処理で保留の期限切れを探す
+- `tickets (state, number desc)`: 管理画面の記録リスト（状態ごとに番号の新しい順）。管理者は tickets を読めるのでルールの変更はなし
 - TTL: `tickets` / `visitors` / `staff` / `auditLog` の `expireAt`。閉場＋1時間の削除は関数で行い、TTL は漏れた場合の保険（7.4-5 で24時間以内に削除されることを確認済み）
 
 ## P2 に引き継ぐこと

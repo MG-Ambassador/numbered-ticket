@@ -60,7 +60,7 @@ describe('来場者の一巡（Functions Emulator）', () => {
     expect(token.claims).toMatchObject({ eid: 'e1', role: 'visitor' });
 
     const issue = httpsCallable<IssueTicketRequest, IssueTicketResponse>(fns, FUNCTION_NAMES.issueTicket);
-    const ticket = await issue({ slotId: 's1', grade: '高校2年', themes: ['入試'], memo: null });
+    const ticket = await issue({ slotId: 's1', callName: 'テスト', grade: '高校2年', themes: ['入試'], memo: null });
     expect(ticket.data.number).toBe(101);
 
     const snap = await getDoc(doc(db, paths.ticket('e1', ticket.data.ticketId)));
@@ -114,7 +114,7 @@ describe('スタッフの一巡（Functions Emulator）', () => {
       const v = await signInAnonymously(vAuth);
       await httpsCallable(vFns, FUNCTION_NAMES.enterEvent)({ code: ENTRY_CODE });
       await v.user.getIdToken(true);
-      await httpsCallable(vFns, FUNCTION_NAMES.issueTicket)({ slotId: 's1', grade: null, themes: [], memo: null });
+      await httpsCallable(vFns, FUNCTION_NAMES.issueTicket)({ slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null });
     } finally {
       await deleteApp(other);
     }

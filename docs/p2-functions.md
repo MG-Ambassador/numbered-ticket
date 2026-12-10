@@ -77,12 +77,14 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `heartbeat` | `staff.lastSeenAt` の更新（生存確認） |
 | `callNext`（S-04） | 列の先頭を呼ぶ。**1人のスタッフが同時に対応できるのは1組**（`busy`）。開場中のみ。受付停止中も呼べる |
 | `startConsult` / `completeConsult`（S-04） | 呼んだ本人だけが操作できる。完了で `memo` を消し、相談時間（開始→完了）を `recentDurations` の先頭に入れる |
-| `skipTicket` / `returnTicket`（S-05） | スキップは `skipReturnMinutes` 後が期限。期限ちょうどまでは復帰でき、列の先頭へ戻る（上限超過可）。復帰はその列の担当なら誰でも押せる |
+| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、列の先頭へ戻る（上限超過可）。復帰はその列の担当なら誰でも押せる |
 | `setSlotPaused`（S-07） | 自分の列の受付停止・再開。教員はブース未設定でも可 |
 | `setQueueLimit`（S-08） | 学生 1〜10（1刻み）、教員 10〜80（5刻み）。`auditLog` に `queueLimit.change`（from/to）を残す。下げても並んでいる方はそのまま |
 
 - 学生の担当は `staff.slotId` と `slots.occupant.uid` の**両方**が自分のときだけ有効にした。管理者の強制解除（A-05）は `occupant` を消すだけで、その学生の操作が `notAssigned` で止まる
-- スキップしても整理券の `booth` は残す。来場者が復帰のために向かう先を出すため（V-07）
+- 呼出・開始・完了・保留・復帰のトランザクション内の処理は `functions/src/core/queueOps.ts` に切り出し、相談員の端末（`staff.ts`）と管理者の PC（`queueAction`）の両方から使う。actor が uid（相談員）か null（管理者）かだけが違う
+- 学生枠は誰が呼んだ整理券でも対応中が1組いれば `callNext` は `busy`（管理者が呼んだ整理券があるときに相談員端末がもう1組呼ばないように）
+- 保留しても整理券の `booth` は残す。来場者が復帰のために向かう先を出すため（V-07）
 - 5秒の取り消し（S-06）は画面側で送信を遅らせるだけなので、関数はない
 - テストの準備（`verify/src/p2/fixture.ts`）は board も最初から作る。本番では管理者の準備（P2-3）で作る
 
@@ -97,6 +99,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `viewCodes` / `reissueCode`（A-03） | どちらも auditLog に残す。再発行しても、入場済み・ログイン済みの端末はそのまま使える |
 | `importSlots` / `upsertSlot` / `updateFacultyProfile` / `deleteSlot`（A-04） | 下の「枠の登録」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
+| `queueAction`（`queue.operate`） | 管理者が PC から学生枠の列を操作する。下の「管理者の列操作」 |
 | `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
 
 **コード（A-03）**: `crypto.randomInt` で作り、推測されやすいもの（数字が3種類以下、同じ数字が4連続、1ずつ増減する並び、4桁以下の繰り返し、8桁の日付）は作り直す。スタッフコードは教員共通の1つ（`facultyCode`）と学生枠ごとの1つずつ（`slotCodes`）。学生枠のコードは枠の登録で作り、枠の削除で消す。再発行は入場・教員・枠ごとにできる。どのコードも先頭4桁が重ならないようにする。ポスターの QR は `entryUrl(origin, code)`（`<公開URL>/#code=<入場コード>`）。
@@ -115,6 +118,14 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 - 全体の一時停止: board を全枠作り直す。列ごとの停止の設定は残る
 - 強制解除: 学生の占有・教員のブースを外す。対応中の整理券は列に残し `staffUid` を null にして、次にその列を担当したスタッフが引き継げるようにした（壊れた端末の対応中が宙に浮かないように）
 
+**管理者の列操作（`queueAction`、2026-12）**: `{ op: 'queueAction', eid, slotId, action: 'call' | 'start' | 'complete' | 'hold' | 'return', ticketId? }`。`call` 以外は `ticketId` 必須。対象は学生枠のみ（教員枠は `invalidInput`）。イベントの状態は `call` が `open` のみ、ほかは `scheduled` / `open`。
+
+- 権限は `queue.operate`（開発者・責任者・教員・アンバサダー。運営スタッフのロールは不可）
+- 管理者が呼ぶと `ServingEntry.staffUid` と整理券の `staffUid` は null、`booth` は枠の位置。占有中の相談員端末は、その整理券を自分の担当として開始・完了・保留できる（相談員端末は自分か null の整理券だけ、管理者は列全体）
+- 完了では `recentDurations` の更新・`visitor.activeTicketId` のクリアを相談員の操作と同じに行う
+- 操作のたびに `auditLog` の `queue.adminAction`（`detail: { action, number }`。個人情報なし）を記録する
+- `updateSlotSettings` で `consultMinutes`（1〜60 の整数か null）と `adminManaged`（学生枠のみ）も変えられる。`upsertSlot` と CSV（任意の `consultMinutes` 列）でも `consultMinutes` を受ける
+
 **運営アカウント**（2026-11-27 から。明学の質問箱 `meigaku-question-box` の運営ID＋パスワード方式と同じ体系）:
 
 - `operators/{運営ID}` に `{ displayName, role, passwordHash, active, mustChange, version }`。パスワードは scrypt（N=16384, r=8, p=5, ユーザーごとの salt）のハッシュだけを保存し、15〜128文字。運営IDは半角英数字・`-`・`_` の3〜40文字（小文字に正規化）
@@ -124,6 +135,11 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 - 仮パスワードのまま（`mustChange`）は `me` と `changePassword` しか呼べない
 - ロール5種（開発者・責任者・教員・アンバサダー・スタッフ）と、op ごとの必要な権限は `shared/src/roles.ts`（`ADMIN_OP_PERMISSIONS`）。画面は表示を絞るだけで、判定は関数
 - アカウント管理（`listOperators`・`createOperator`・`operatorAction`・`setOperatorRole`）は開発者（全ロール）と責任者（教員以下）だけ。自分自身の停止・再発行・ロール変更は不可。操作は `operatorAudit` に残す（パスワードなど秘密は残さない）
+- 運営ID・表示名の変更 `updateOperator { loginId, newLoginId?, displayName? }`（`accounts.manage` ＝開発者・責任者）: 自分自身は ID・名前とも変えられる。他人は `manageableRoles(自分のロール)` に対象のロールが含まれるときだけ（`setOperatorRole` と同じ範囲）。教員・アンバサダー・スタッフはこの操作自体ができない
+  - 名前: `setOperatorRole` と同じ検証（`displayName` は1〜40字）。`version` は上げない（ログインは維持）。`operatorAudit` に `operator_rename_display`
+  - ID: `normalizeLoginId` で検証。新 ID が既存なら `loginIdTaken`。`operators` のドキュメント ID が運営IDなので、トランザクションで新 ID のドキュメントを作り（`loginId` を新 ID、`version`+1、`updatedAt`）、旧ドキュメントを削除する。カスタムトークンの uid・`opId` は旧 ID なので、旧 ID のログインはすべて無効（`sessionExpired`）。本人は新 ID で入り直す。`operatorAudit` に `operator_rename_id`（`target` は `旧→新`）
+  - `auditLog` の `actor.uid`（`op_<旧ID>`）と `operatorAudit` の `actor`・`target` は書き換えず、当時の ID のまま残す（履歴は当時の値で読む。改ざんを避ける）。旧 ID を別の人が作り直すと同じ ID が別人を指すことがあるので、`operatorAudit` の `at` と合わせて読む
+  - 自分の ID を変えた画面は、「ID を変更しました。新しい ID で再度ログインしてください」を出してからログアウトする
 - 最初の管理者は画面から作れないので CLI で作る:
 
 ```bash
@@ -134,6 +150,15 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 ```
 
 - **デプロイの前提**: `createCustomToken` は関数の実行サービスアカウントが自分自身に `roles/iam.serviceAccountTokenCreator` を持っていないと `iam.serviceAccounts.signBlob` で失敗する（Emulator では不要）。初めて出す前に付ける: `gcloud iam service-accounts add-iam-policy-binding <実行SA> --member=serviceAccount:<実行SA> --role=roles/iam.serviceAccountTokenCreator --project oc-ticket-2027`（実行SA は `gcloud functions describe adminApi --region asia-northeast1 --gen2 --format='value(serviceConfig.serviceAccountEmail)'` で分かる）
+
+**イベントの種類（`EventDoc.kind`、作成時に固定）**:
+
+- `'booth'`（ブース型・学生個別相談）: 学生枠だけ。`createEvent` は教員枠・教員の列・board の教員項目・教員コードを作らない（`secrets/codes.facultyCode` は `null`、board は空の `slots`）。教員のスタッフコードでは入れない（`staffLogin` は `facultyCode` が `null` なら教員に一致させない）。`updateFacultyProfile`・`reissueCode(kind: 'faculty')` は `noFacultySlot`
+- `'single'`（単一型・教員個別相談）: 全学で1列の教員枠（`FACULTY_SLOT_ID`）だけ。`importSlots`・`upsertSlot`・`reissueCode(kind: 'slot')` は `noStudentSlots`
+- `createEvent` は `settings.kind` が必須（`'booth' | 'single'` 以外・無しは `invalidInput`）。`updateEvent` の `settings` に `kind` が含まれていたら `invalidInput`（黙って無視しない）
+- **`kind` が無い既存のイベントは、学生・教員の両方を受け付ける**。判定は `shared` の `eventHasStudents(ev)` / `eventHasFaculty(ev)` に集約（`kind` が無ければどちらも true）
+- 来場者が種類を知る経路は `EventDoc`（自イベントのクレームを持つ全員が読める）。board には載せない（枠が0件のブース型でも判定できるように、枠の有無ではなくイベントの値で決める）
+- `scripts/seed-emulator.mjs` の既定は `booth`（学生枠 5 つだけ・教員コードなし）。`--kind single` で単一型
 
 ### 10. トランザクションの再試行
 

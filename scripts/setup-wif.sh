@@ -47,11 +47,11 @@ gcloud iam service-accounts add-iam-policy-binding "${PROJECT_ID}@appspot.gservi
 # 秘密の値は実行用のサービスアカウントに先に読ませておく（デプロイ用には Secret Manager の管理権限を渡さない）
 gcloud secrets add-iam-policy-binding RATE_LIMIT_SECRET --project "$PROJECT_ID" \
   --member "serviceAccount:$RUNTIME_SA" --role roles/secretmanager.secretAccessor >/dev/null
-# scheduledTick が常駐台数（issueticket・callnext）を自動切替し、本日の Firestore 読み取り回数を取得するための最小権限
+# scheduledTick が常駐台数（issueticket・callnext・enterevent・stafflogin）を自動切替し、本日の Firestore 読み取り回数を取得するための最小権限
 gcloud projects add-iam-policy-binding "$PROJECT_ID" --member "serviceAccount:$RUNTIME_SA" --role roles/monitoring.viewer --condition None >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --project "$PROJECT_ID" \
   --member "serviceAccount:$RUNTIME_SA" --role roles/iam.serviceAccountUser >/dev/null
-for svc in issueticket callnext; do
+for svc in issueticket callnext enterevent stafflogin; do
   if gcloud run services describe "$svc" --project "$PROJECT_ID" --region asia-northeast1 >/dev/null 2>&1; then
     gcloud run services add-iam-policy-binding "$svc" --project "$PROJECT_ID" --region asia-northeast1 \
       --member "serviceAccount:$RUNTIME_SA" --role roles/run.developer >/dev/null

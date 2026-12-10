@@ -75,12 +75,17 @@ function callerOf(req: CallableRequest): Caller | null {
 
 type Handler<Req, Res> = (deps: Deps, caller: Caller | null, req: Req) => Promise<Res>;
 
-function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean; hot?: boolean } = {}) {
+/**
+ * hot: 発券・呼出のほか、起動時に直列で通る入場（enterEvent）・スタッフのログイン（staffLogin）も常駐させる。
+ * 入場・ログインは一斉に来ても 1台で 80 件さばけるので、台数の上限は小さくてよい
+ */
+function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean; hot?: boolean; maxInstances?: number } = {}) {
   return onCall<Req, Promise<Res>>(
     {
       secrets: opts.secret ? [RATE_LIMIT_SECRET] : [],
       enforceAppCheck: ENFORCE_APP_CHECK,
       ...(opts.hot ? { cpu: 1, concurrency: 80, minInstances: HOT_INSTANCES } : {}),
+      ...(opts.maxInstances ? { maxInstances: opts.maxInstances } : {}),
     },
     (req) =>
       handler(deps(), callerOf(req), req.data),
@@ -89,14 +94,14 @@ function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean
 
 // ---- 来場者 -------------------------------------------------------------------
 
-export const enterEvent = callable(visitor.enterEvent, { secret: true });
+export const enterEvent = callable(visitor.enterEvent, { secret: true, hot: true, maxInstances: 3 });
 export const issueTicket = callable(visitor.issueTicket, { hot: true });
 export const cancelTicket = callable(visitor.cancelTicket);
 export const markArriving = callable(visitor.markArriving);
 
 // ---- スタッフ -----------------------------------------------------------------
 
-export const staffLogin = callable(staff.staffLogin, { secret: true });
+export const staffLogin = callable(staff.staffLogin, { secret: true, hot: true, maxInstances: 2 });
 export const claimSlot = callable(staff.claimSlot);
 export const setBooth = callable(staff.setBooth);
 export const releaseAssignment = callable(staff.releaseAssignment);

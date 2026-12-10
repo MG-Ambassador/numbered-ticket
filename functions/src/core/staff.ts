@@ -9,10 +9,8 @@ import {
   type AuditLogDoc,
   type CallNextResponse,
   type ClaimSlotRequest,
-  type EventDoc,
   type QueueDoc,
   type SecretCodesDoc,
-  type ServingEntry,
   type SetBoothRequest,
   type SetQueueLimitRequest,
   type SetSlotPausedRequest,
@@ -22,9 +20,7 @@ import {
   type StaffLoginResponse,
   type StaffRole,
   type StudentSlotDoc,
-  type TicketDoc,
   type TicketRequest,
-  type VisitorDoc,
 } from '@nt/shared';
 import { writeBoardSlot } from './board.js';
 import { SLOT_ID, expireAtFor, getOrFail, normalizeCode, ticketIdOf, runTx } from './common.js';
@@ -32,7 +28,17 @@ import { requireAnonymous, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
 import { findActiveEvent } from './event.js';
 import { rateLimitRef, readRateLimit, recordFailure, retryAfterSeconds } from './rateLimit.js';
-import { assertTransition } from './transitions.js';
+import {
+  callNextOp,
+  completeConsultOp,
+  loadSlot,
+  requireStaffEvent,
+  returnTicketOp,
+  saveQueue,
+  skipTicketOp,
+  startConsultOp,
+  type Loaded,
+} from './queueOps.js';
 import { sameCode } from './visitor.js';
 
 const BOOTH = /^[0-9A-Za-z-]{1,16}$/;
@@ -43,11 +49,6 @@ function requireStaff(caller: Caller | null): StaffCaller {
   if (!caller) fail('unauthenticated', 'forbidden');
   if (!caller.eid || (caller.role !== 'student' && caller.role !== 'faculty')) fail('permission-denied', 'forbidden');
   return caller as StaffCaller;
-}
-
-/** スタッフが操作できるのは開場前・開場中だけ */
-function requireStaffEvent(event: EventDoc): void {
-  if (event.state !== 'scheduled' && event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
 }
 
 // ---------------------------------------------------------------------------
@@ -128,24 +129,6 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
 // ---------------------------------------------------------------------------
 // S-02 担当設定・S-09 担当を外れる
 // ---------------------------------------------------------------------------
-
-interface Loaded {
-  event: EventDoc;
-  slot: SlotDoc;
-  queue: QueueDoc;
-}
-
-async function loadSlot(tx: Transaction, db: Firestore, eid: string, slotId: string): Promise<Loaded> {
-  const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
-  const slot = await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, slotId)));
-  const queue = await getOrFail<QueueDoc>(tx, db.doc(paths.queue(eid, slotId)));
-  return { event, slot, queue };
-}
-
-function saveQueue(tx: Transaction, db: Firestore, eid: string, slotId: string, l: Loaded, queue: QueueDoc, now: Date, slot: SlotDoc = l.slot): void {
-  tx.set(db.doc(paths.queue(eid, slotId)), queue);
-  writeBoardSlot(tx, db, eid, slotId, l.event, slot, queue, now);
-}
 
 /** 枠を占有し、列の案内先ブースをそろえる（読み取りはすべて済ませてから呼ぶ） */
 function occupy(tx: Transaction, db: Firestore, eid: string, slotId: string, l: Loaded, uid: string, now: Date): void {
@@ -280,7 +263,7 @@ async function loadAssignment(tx: Transaction, db: Firestore, me: StaffCaller, r
 }
 
 // ---------------------------------------------------------------------------
-// S-04 呼出・開始・完了、S-05 不在スキップと復帰
+// S-04 呼出・開始・完了、S-05 保留と復帰
 // ---------------------------------------------------------------------------
 
 /** 列の先頭を呼ぶ。1人のスタッフが同時に対応できるのは1組まで */
@@ -291,34 +274,10 @@ export async function callNext(deps: Deps, caller: Caller | null): Promise<CallN
 
   return runTx(db, async (tx) => {
     const a = await loadAssignment(tx, db, me, true);
-    if (a.event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
-    if (a.queue.serving.some((s) => s.staffUid === me.uid)) fail('failed-precondition', 'busy');
-    const head = a.queue.waiting[0];
-    if (!head) fail('failed-precondition', 'queueEmpty');
-
-    const ticketRef = db.doc(paths.ticket(me.eid, head.ticketId));
-    const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
-    assertTransition(ticket.state, 'calling');
-
-    const ts = Timestamp.fromDate(now);
-    const entry: ServingEntry = { ...head, state: 'calling', booth: a.booth, staffUid: me.uid, since: ts };
-    const queue: QueueDoc = { ...a.queue, waiting: a.queue.waiting.slice(1), serving: [...a.queue.serving, entry], updatedAt: ts };
-    tx.update(ticketRef, { state: 'calling', booth: a.booth, staffUid: me.uid, calledAt: ts });
-    tx.update(a.staffRef, { lastSeenAt: ts });
-    saveQueue(tx, db, me.eid, a.slotId, a, queue, now);
-    return { ticketId: head.ticketId, number: head.number };
+    const res = await callNextOp(tx, db, { ...a, eid: me.eid }, me.uid, now);
+    tx.update(a.staffRef, { lastSeenAt: Timestamp.fromDate(now) });
+    return res;
   });
-}
-
-/** 自分が対応中の整理券を読む */
-async function loadServing(tx: Transaction, db: Firestore, me: StaffCaller, ticketId: string) {
-  const a = await loadAssignment(tx, db, me, false);
-  const entry = a.queue.serving.find((s) => s.ticketId === ticketId);
-  // staffUid が null なのは、管理者が前の担当を強制解除した整理券。その列の担当なら引き継げる
-  if (!entry || (entry.staffUid !== me.uid && entry.staffUid !== null)) fail('failed-precondition', 'invalidState');
-  const ticketRef = db.doc(paths.ticket(me.eid, ticketId));
-  const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
-  return { a, entry, ticketRef, ticket };
 }
 
 export async function startConsult(deps: Deps, caller: Caller | null, req: TicketRequest): Promise<void> {
@@ -328,18 +287,8 @@ export async function startConsult(deps: Deps, caller: Caller | null, req: Ticke
   const now = deps.now();
 
   await runTx(db, async (tx) => {
-    const { a, ticketRef, ticket } = await loadServing(tx, db, me, ticketId);
-    assertTransition(ticket.state, 'in_progress');
-    const ts = Timestamp.fromDate(now);
-    const queue: QueueDoc = {
-      ...a.queue,
-      serving: a.queue.serving.map((s) =>
-        s.ticketId === ticketId ? { ...s, state: 'in_progress' as const, staffUid: me.uid, since: ts } : s,
-      ),
-      updatedAt: ts,
-    };
-    tx.update(ticketRef, { state: 'in_progress', startedAt: ts, staffUid: me.uid });
-    saveQueue(tx, db, me.eid, a.slotId, a, queue, now);
+    const a = await loadAssignment(tx, db, me, false);
+    await startConsultOp(tx, db, { ...a, eid: me.eid }, me.uid, ticketId, now);
   });
 }
 
@@ -351,28 +300,12 @@ export async function completeConsult(deps: Deps, caller: Caller | null, req: Ti
   const now = deps.now();
 
   await runTx(db, async (tx) => {
-    const { a, ticketRef, ticket } = await loadServing(tx, db, me, ticketId);
-    assertTransition(ticket.state, 'completed');
-    const visitorRef = db.doc(paths.visitor(me.eid, ticket.visitorUid));
-    const visitorSnap = await tx.get(visitorRef);
-
-    const ts = Timestamp.fromDate(now);
-    const seconds = ticket.startedAt ? Math.max(0, Math.round((now.getTime() - ticket.startedAt.toMillis()) / 1000)) : null;
-    const queue: QueueDoc = {
-      ...a.queue,
-      serving: a.queue.serving.filter((s) => s.ticketId !== ticketId),
-      recentDurations: seconds === null ? a.queue.recentDurations : [seconds, ...a.queue.recentDurations].slice(0, DEFAULTS.recentDurationsSize),
-      updatedAt: ts,
-    };
-    tx.update(ticketRef, { state: 'completed', completedAt: ts, memo: null, staffUid: me.uid });
-    if (visitorSnap.exists && (visitorSnap.data() as VisitorDoc).activeTicketId === ticketId) {
-      tx.update(visitorRef, { activeTicketId: null });
-    }
-    saveQueue(tx, db, me.eid, a.slotId, a, queue, now);
+    const a = await loadAssignment(tx, db, me, false);
+    await completeConsultOp(tx, db, { ...a, eid: me.eid }, me.uid, ticketId, now);
   });
 }
 
-/** 不在スキップ。skipReturnMinutes 以内なら復帰できる */
+/** 保留（内部の名前は skipTicket のまま）。skipReturnMinutes 以内なら復帰できる */
 export async function skipTicket(deps: Deps, caller: Caller | null, req: TicketRequest): Promise<void> {
   const me = requireStaff(caller);
   const ticketId = ticketIdOf(req);
@@ -380,19 +313,8 @@ export async function skipTicket(deps: Deps, caller: Caller | null, req: TicketR
   const now = deps.now();
 
   await runTx(db, async (tx) => {
-    const { a, entry, ticketRef, ticket } = await loadServing(tx, db, me, ticketId);
-    assertTransition(ticket.state, 'skipped');
-    const ts = Timestamp.fromDate(now);
-    const deadline = Timestamp.fromMillis(now.getTime() + a.event.skipReturnMinutes * 60_000);
-    const queue: QueueDoc = {
-      ...a.queue,
-      serving: a.queue.serving.filter((s) => s.ticketId !== ticketId),
-      skipped: [...a.queue.skipped, { ticketId, number: entry.number, skippedAt: ts, returnDeadline: deadline }],
-      updatedAt: ts,
-    };
-    // booth は残す（来場者が復帰のために向かう先。V-07）
-    tx.update(ticketRef, { state: 'skipped', skippedAt: ts, returnDeadline: deadline, staffUid: null });
-    saveQueue(tx, db, me.eid, a.slotId, a, queue, now);
+    const a = await loadAssignment(tx, db, me, false);
+    await skipTicketOp(tx, db, { ...a, eid: me.eid }, me.uid, ticketId, now);
   });
 }
 
@@ -405,22 +327,7 @@ export async function returnTicket(deps: Deps, caller: Caller | null, req: Ticke
 
   await runTx(db, async (tx) => {
     const a = await loadAssignment(tx, db, me, false);
-    const entry = a.queue.skipped.find((s) => s.ticketId === ticketId);
-    if (!entry) fail('failed-precondition', 'invalidState');
-    const ticketRef = db.doc(paths.ticket(me.eid, ticketId));
-    const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
-    assertTransition(ticket.state, 'waiting');
-    if (now.getTime() > entry.returnDeadline.toMillis()) fail('failed-precondition', 'returnExpired');
-
-    const ts = Timestamp.fromDate(now);
-    const queue: QueueDoc = {
-      ...a.queue,
-      skipped: a.queue.skipped.filter((s) => s.ticketId !== ticketId),
-      waiting: [{ ticketId, number: entry.number }, ...a.queue.waiting],
-      updatedAt: ts,
-    };
-    tx.update(ticketRef, { state: 'waiting', returnDeadline: null });
-    saveQueue(tx, db, me.eid, a.slotId, a, queue, now);
+    await returnTicketOp(tx, db, { ...a, eid: me.eid }, ticketId, now);
   });
 }
 

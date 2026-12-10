@@ -2,8 +2,17 @@
 import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { paths, type BoardSlot, type EventDoc, type QueueDoc, type SlotDoc } from '@nt/shared';
 
+/**
+ * 稼働ブースの数。学生枠は adminManaged（管理者が PC から運用）なら占有者がいなくても 1。
+ * 既存のドキュメントに adminManaged が無い場合は false 扱い
+ */
+export function activeBoothCount(slot: SlotDoc, queue: QueueDoc): number {
+  if (slot.kind === 'student' && slot.adminManaged === true) return 1;
+  return queue.booths.length;
+}
+
 export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc): BoardSlot {
-  const activeBooths = queue.booths.length;
+  const activeBooths = activeBoothCount(slot, queue);
   const waitingCount = queue.waiting.length;
   const full = waitingCount >= slot.queueLimit;
 
@@ -26,9 +35,14 @@ export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc
     status = 'accepting';
   }
 
+  // 枠に目安（分）があればそれを優先。なければ実績の平均→イベントの値（既存のドキュメントに無い場合は null 扱い）
   const recent = queue.recentDurations;
   const avgConsultSeconds =
-    recent.length > 0 ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length) : event.consultMinutes * 60;
+    slot.consultMinutes != null
+      ? slot.consultMinutes * 60
+      : recent.length > 0
+        ? Math.round(recent.reduce((a, b) => a + b, 0) / recent.length)
+        : event.consultMinutes * 60;
 
   return {
     kind: slot.kind,

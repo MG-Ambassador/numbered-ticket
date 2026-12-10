@@ -21,7 +21,7 @@ import {
   type TicketState,
   type VisitorDoc,
 } from '@nt/shared';
-import { writeBoardSlot } from './board.js';
+import { activeBoothCount, writeBoardSlot } from './board.js';
 import { SLOT_ID, expireAtFor, getOrFail, isActive, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, requireRole, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
@@ -102,6 +102,15 @@ interface Answers {
   memo: string | null;
 }
 
+/** 呼び名: 前後の空白を除いて1〜callNameMaxLength 字（コードポイント）。改行・制御文字は不可 */
+export function validateCallName(value: unknown): string {
+  if (typeof value !== 'string') fail('invalid-argument', 'invalidInput');
+  const name = value.trim();
+  const length = [...name].length;
+  if (length < 1 || length > DEFAULTS.callNameMaxLength || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) fail('invalid-argument', 'invalidInput');
+  return name;
+}
+
 export function validateAnswers(event: EventDoc, req: IssueTicketRequest): Answers {
   const grade = req.grade ?? null;
   if (grade !== null && !(GRADES as readonly string[]).includes(grade)) fail('invalid-argument', 'invalidInput');
@@ -153,10 +162,11 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
 
     if (event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
     if (event.paused) fail('failed-precondition', 'globalPaused');
-    if (queue.booths.length === 0) fail('failed-precondition', 'preparing');
+    if (activeBoothCount(slot, queue) === 0) fail('failed-precondition', 'preparing');
     if (slot.paused) fail('failed-precondition', 'slotPaused');
     if (queue.waiting.length >= slot.queueLimit) fail('failed-precondition', 'full');
 
+    const callName = validateCallName(req.callName);
     const answers = validateAnswers(event, req);
     const number = event.nextTicketNumber;
     const ticketRef = db.collection(paths.tickets(eid)).doc();
@@ -170,6 +180,7 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
       state: 'waiting',
       booth: null,
       staffUid: null,
+      callName,
       ...answers,
       createdAt: ts,
       calledAt: null,

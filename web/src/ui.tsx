@@ -22,6 +22,7 @@ const ICONS = {
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
 } as const;
 export type IconName = keyof typeof ICONS;
@@ -103,11 +104,18 @@ export function Avatar({ name, off }: { name: string; off?: boolean }) {
   );
 }
 
+/** 明治学院大学の公式ロゴ（public/brand の SVG。形・色は変えない）。紙と黄色の上は墨版、ink などの濃い面の上は白抜き */
+export type LogoVariant = 'symbol' | 'ring' | 'lockup-3line' | 'lockup-2line';
+export function Logo({ variant = 'symbol', tone = 'ink', height = 24, className }: { variant?: LogoVariant; tone?: 'ink' | 'white'; height?: number; className?: string }) {
+  const alt = variant === 'symbol' ? '明治学院大学' : '明治学院大学 Meiji Gakuin University';
+  return <img className={className ? `logo-img ${className}` : 'logo-img'} src={`${import.meta.env.BASE_URL}brand/mg-${variant}${tone === 'white' ? '-white' : ''}.svg`} alt={alt} height={height} style={{ height, width: 'auto', flex: 'none' }} />;
+}
+
 export function Header({ eyebrow }: { eyebrow: string }) {
   return (
     <div className="between">
       <span className="eyebrow">{eyebrow}</span>
-      <span className="mg">MG</span>
+      <Logo variant="symbol" />
     </div>
   );
 }

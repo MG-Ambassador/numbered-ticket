@@ -15,9 +15,11 @@ export interface AdminSession {
   api: <Res = void>(req: AdminRequest) => Promise<Res>;
   /** ロールがその権限を持つか（画面の表示を絞るため） */
   can: (permission: Permission) => boolean;
+  /** 自分の表示名を変えたあと、サイドバーなどの表示に反映する */
+  updateIdentity: (patch: Partial<OperatorIdentity>) => void;
 }
 
-export function productionSession(user: User, identity: OperatorIdentity): AdminSession {
+export function productionSession(user: User, identity: OperatorIdentity, onIdentity: (next: OperatorIdentity) => void = () => {}): AdminSession {
   const c = clients('admin');
   return {
     uid: user.uid,
@@ -33,6 +35,7 @@ export function productionSession(user: User, identity: OperatorIdentity): Admin
       }
     },
     can: (permission) => can(identity.role, permission),
+    updateIdentity: (patch) => onIdentity({ ...identity, ...patch }),
   };
 }
 

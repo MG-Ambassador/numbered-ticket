@@ -1,6 +1,7 @@
 // P2 定期処理（設計書 3.4）。完了条件（設計書 6章）のうち「スキップ期限」をここで確かめる。
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULTS,
   paths,
   type AuditLogDoc,
   type BoardDoc,
@@ -42,7 +43,7 @@ const OPENS = new Date('2027-03-20T01:00:00Z');
 const CLOSES = new Date('2027-03-20T07:00:00Z');
 const at = (ms: number) => makeDeps(new Date(ms));
 const issue = (uid: string, slotId = 's1', memo: string | null = 'メモ') =>
-  visitor.issueTicket(deps, visitorCaller(uid), { slotId, grade: '高校3年', themes: ['入試'], memo });
+  visitor.issueTicket(deps, visitorCaller(uid), { slotId, callName: 'テスト', grade: '高校3年', themes: ['入試'], memo });
 
 /** s1 の列に n 人並べ、先頭を呼んでスキップする。スキップした整理券の ID を返す */
 async function skipOne(n = 2): Promise<{ skipped: string; others: string[] }> {
@@ -57,7 +58,7 @@ async function skipOne(n = 2): Promise<{ skipped: string; others: string[] }> {
   return { skipped: ids[0]!, others: ids.slice(1) };
 }
 
-const DEADLINE = NOW.getTime() + 10 * 60_000;
+const DEADLINE = NOW.getTime() + DEFAULTS.skipReturnMinutes * 60_000;
 
 beforeEach(async () => {
   await clearFirestore();
