@@ -12,10 +12,14 @@ export const REGION = 'asia-northeast1';
 /** 設計書 3.3 A-02 / 3.2 S-08 の既定値 */
 export const DEFAULTS = {
   consultMinutes: 10,
-  skipReturnMinutes: 10,
+  skipReturnMinutes: 15,
   studentQueueLimit: { min: 1, max: 10, step: 1, default: 5 },
   facultyQueueLimit: { min: 10, max: 80, step: 5, default: 40 },
   memoMaxLength: 200,
+  /** 発券時の呼び名（ニックネーム可）の最大文字数（コードポイント） */
+  callNameMaxLength: 10,
+  /** ブースごとの1組の目安（分）の範囲 */
+  slotConsultMinutes: { min: 1, max: 60 },
   maxThemes: 5,
   /** 整理券番号の初番（101, 102, ...） */
   firstTicketNumber: 101,

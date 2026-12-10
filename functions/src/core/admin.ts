@@ -3,14 +3,20 @@
 import { FieldPath, FieldValue, Timestamp, type Firestore, type Transaction, type WriteBatch } from 'firebase-admin/firestore';
 import {
   DEFAULTS,
+  EVENT_KINDS,
   FACULTY_SLOT_ID,
+  QUEUE_ACTIONS,
+  eventHasFaculty,
+  eventHasStudents,
   paths,
   type AdminRequest,
   type AuditAction,
   type AuditLogDoc,
+  type CallNextResponse,
   type CreateEventResponse,
   type DashboardResponse,
   type EventDoc,
+  type EventKind,
   type EventSettings,
   type FacultyProfile,
   type FacultySlotDoc,
@@ -28,12 +34,13 @@ import {
 } from '@nt/shared';
 import { rebuildBoard, writeBoardSlot, type BoardOverrides } from './board.js';
 import { generateCode } from './codes.js';
-import { SLOT_ID, expireAtFor, getOrFail, runTx } from './common.js';
+import { SLOT_ID, expireAtFor, getOrFail, runTx, ticketIdOf } from './common.js';
 import type { Caller, Deps } from './context.js';
 import { fail } from './errors.js';
 import { closeEvent, openEvent } from './lifecycle.js';
 import * as operators from './operators.js';
-import { containsContact, csvToSlots, normalizeFacultyProfile, normalizeStudentSlot } from './slotInput.js';
+import { callNextOp, completeConsultOp, loadSlot, requireStaffEvent, returnTicketOp, skipTicketOp, startConsultOp, type QueueTarget } from './queueOps.js';
+import { containsContact, csvToSlots, normalizeConsultMinutes, normalizeFacultyProfile, normalizeStudentSlot } from './slotInput.js';
 import { validQueueLimit } from './staff.js';
 import { buildStats } from './stats.js';
 
@@ -84,7 +91,7 @@ function intIn(value: unknown, min: number, max: number): number {
   return value;
 }
 
-export function validateSettings(s: EventSettings) {
+export function validateSettings(s: Omit<EventSettings, 'kind'>) {
   const title = typeof s.title === 'string' ? s.title.trim() : '';
   if (title === '' || [...title].length > 60) fail('invalid-argument', 'invalidInput');
   const opensAt = parseTime(s.opensAt);
@@ -108,17 +115,22 @@ const DEFAULT_FACULTY_PROFILE: FacultyProfile = {
 async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Promise<CreateEventResponse> {
   const { db } = deps;
   const now = deps.now();
+  const kind = (settings as { kind?: unknown } | null | undefined)?.kind;
+  if (!(EVENT_KINDS as readonly unknown[]).includes(kind)) fail('invalid-argument', 'invalidInput');
   const v = validateSettings(settings ?? ({} as EventSettings));
   const ts = Timestamp.fromDate(now);
   const ref = db.collection('events').doc();
-  const event: EventDoc = { ...v, state: 'scheduled', nextTicketNumber: DEFAULTS.firstTicketNumber, paused: false, updatedAt: ts };
+  const event: EventDoc = { kind: kind as EventKind, ...v, state: 'scheduled', nextTicketNumber: DEFAULTS.firstTicketNumber, paused: false, updatedAt: ts };
   const entryCode = generateCode(7);
-  const codes: SecretCodesDoc = { entryCode, facultyCode: generateCode(8, [entryCode]), slotCodes: {}, updatedAt: ts };
+  // ブース型には教員がいないので、教員コードも教員枠も作らない
+  const hasFaculty = eventHasFaculty(event);
+  const codes: SecretCodesDoc = { entryCode, facultyCode: hasFaculty ? generateCode(8, [entryCode]) : null, slotCodes: {}, updatedAt: ts };
   const faculty: FacultySlotDoc = {
     kind: 'faculty',
     order: 1000,
     paused: false,
     queueLimit: DEFAULTS.facultyQueueLimit.default,
+    consultMinutes: null,
     updatedAt: ts,
     profile: DEFAULT_FACULTY_PROFILE,
     location: null,
@@ -128,10 +140,14 @@ async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Pro
   await runTx(db, async (tx) => {
     tx.create(ref, event);
     tx.create(db.doc(paths.secretCodes(ref.id)), codes);
-    tx.create(db.doc(paths.slot(ref.id, FACULTY_SLOT_ID)), faculty);
-    tx.create(db.doc(paths.queue(ref.id, FACULTY_SLOT_ID)), emptyQueue('faculty', ts));
-    writeBoardSlot(tx, db, ref.id, FACULTY_SLOT_ID, event, faculty, emptyQueue('faculty', ts), now);
-    audit(tx, db, ref.id, event, me, 'event.create', ref.id, { title: v.title }, now);
+    if (hasFaculty) {
+      tx.create(db.doc(paths.slot(ref.id, FACULTY_SLOT_ID)), faculty);
+      tx.create(db.doc(paths.queue(ref.id, FACULTY_SLOT_ID)), emptyQueue('faculty', ts));
+      writeBoardSlot(tx, db, ref.id, FACULTY_SLOT_ID, event, faculty, emptyQueue('faculty', ts), now);
+    } else {
+      tx.set(db.doc(paths.board(ref.id)), { slots: {}, paused: false, updatedAt: ts });
+    }
+    audit(tx, db, ref.id, event, me, 'event.create', ref.id, { title: v.title, kind: event.kind ?? null }, now);
   });
   return { eid: ref.id };
 }
@@ -140,14 +156,16 @@ function emptyQueue(kind: SlotDoc['kind'], ts: Timestamp): QueueDoc {
   return { kind, booths: [], waiting: [], skipped: [], serving: [], recentDurations: [], updatedAt: ts };
 }
 
-async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<EventSettings>): Promise<void> {
+async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<Omit<EventSettings, 'kind'>>): Promise<void> {
+  // イベントの種類は作成時に固定。送られても黙って無視せず断る
+  if (patch && typeof patch === 'object' && 'kind' in patch) fail('invalid-argument', 'invalidInput');
   const { db } = deps;
   const now = deps.now();
   const ref = db.doc(paths.event(eid));
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, ref);
     if (event.state === 'closed' || event.state === 'purged') fail('failed-precondition', 'invalidState');
-    const current: EventSettings = {
+    const current: Omit<EventSettings, 'kind'> = {
       title: event.title,
       opensAt: new Date(event.opensAt.toMillis()).toISOString(),
       closesAt: new Date(event.closesAt.toMillis()).toISOString(),
@@ -182,7 +200,7 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<E
 
 /** いま使われているすべてのコード（新しいコードの先頭4桁を重ねないため） */
 export function allCodes(codes: SecretCodesDoc): string[] {
-  return [codes.entryCode, codes.facultyCode, ...Object.values(codes.slotCodes ?? {})];
+  return [codes.entryCode, ...(codes.facultyCode ? [codes.facultyCode] : []), ...Object.values(codes.slotCodes ?? {})];
 }
 
 async function codesResponse(tx: Transaction, db: Firestore, eid: string, codes: SecretCodesDoc): Promise<ViewCodesResponse> {
@@ -195,7 +213,7 @@ async function codesResponse(tx: Transaction, db: Firestore, eid: string, codes:
       label: [slot.location, slot.profile.nickname].filter(Boolean).join(' '),
       code: codes.slotCodes?.[id] ?? '',
     }));
-  return { entryCode: codes.entryCode, facultyCode: codes.facultyCode, slotCodes };
+  return { entryCode: codes.entryCode, facultyCode: codes.facultyCode ?? null, slotCodes };
 }
 
 async function viewCodes(deps: Deps, me: Caller, eid: string): Promise<ViewCodesResponse> {
@@ -218,6 +236,8 @@ async function reissueCode(deps: Deps, me: Caller, eid: string, kind: 'entry' | 
   const now = deps.now();
   return runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    if (kind === 'faculty' && !eventHasFaculty(event)) fail('failed-precondition', 'noFacultySlot');
+    if (kind === 'slot' && !eventHasStudents(event)) fail('failed-precondition', 'noStudentSlots');
     const ref = db.doc(paths.secretCodes(eid));
     const codes = await getOrFail<SecretCodesDoc>(tx, ref);
     const avoid = allCodes(codes);
@@ -253,6 +273,7 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
   return runTx(db, async (tx) => {
     // ---- 読み取り ----
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    if (!eventHasStudents(event)) fail('failed-precondition', 'noStudentSlots');
     if (event.state === 'closed' || event.state === 'purged') fail('failed-precondition', 'invalidState');
     const codesRef = db.doc(paths.secretCodes(eid));
     const codes = await getOrFail<SecretCodesDoc>(tx, codesRef);
@@ -278,7 +299,15 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
       const profileBase = { nickname: s.nickname, department: s.department, bio: s.bio, tags: s.tags };
       if (old) {
         const prev = old.slot as StudentSlotDoc;
-        const slot: StudentSlotDoc = { ...prev, profile: profileBase, location: s.location, order: s.order, updatedAt: ts };
+        const slot: StudentSlotDoc = {
+          ...prev,
+          profile: profileBase,
+          location: s.location,
+          order: s.order,
+          consultMinutes: s.consultMinutes !== undefined ? s.consultMinutes : (prev.consultMinutes ?? null),
+          adminManaged: prev.adminManaged === true,
+          updatedAt: ts,
+        };
         // 占有中なら、案内先のブース（queues.booths）も新しい位置にそろえる
         const queue: QueueDoc = { ...old.queue, booths: old.queue.booths.map((b) => ({ ...b, booth: s.location })) };
         writes.push({ id, slot, queue, created: false });
@@ -288,10 +317,12 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
           order: s.order,
           paused: false,
           queueLimit: DEFAULTS.studentQueueLimit.default,
+          consultMinutes: s.consultMinutes ?? null,
           updatedAt: ts,
           profile: profileBase,
           location: s.location,
           occupant: null,
+          adminManaged: false,
         };
         writes.push({ id, slot, queue: emptyQueue('student', ts), created: true });
       }
@@ -339,6 +370,7 @@ async function updateFacultyProfile(deps: Deps, me: Caller, eid: string, input: 
   const now = deps.now();
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    if (!eventHasFaculty(event)) fail('failed-precondition', 'noFacultySlot');
     await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, FACULTY_SLOT_ID)));
     tx.update(db.doc(paths.slot(eid, FACULTY_SLOT_ID)), { profile, updatedAt: Timestamp.fromDate(now) });
     audit(tx, db, eid, event, me, 'slot.update', FACULTY_SLOT_ID, {}, now);
@@ -401,9 +433,14 @@ async function setGlobalPaused(deps: Deps, me: Caller, eid: string, paused: unkn
   });
 }
 
-/** 列ごとの受付停止と上限変更（管理者はどの列でも） */
-async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: string, paused: unknown, queueLimit: unknown): Promise<void> {
+/** 列ごとの受付停止・上限・1組の目安（分）・PC 運用（adminManaged）の変更（管理者はどの列でも） */
+async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: string, req: Extract<AdminRequest, { op: 'updateSlotSettings' }>): Promise<void> {
+  const { paused, queueLimit, consultMinutes, adminManaged } = req;
   if (paused !== undefined && typeof paused !== 'boolean') fail('invalid-argument', 'invalidInput');
+  if (adminManaged !== undefined && typeof adminManaged !== 'boolean') fail('invalid-argument', 'invalidInput');
+  const errors: SlotRowError[] = [];
+  const nextConsult = normalizeConsultMinutes(consultMinutes, 1, errors);
+  if (errors.length > 0) fail('invalid-argument', 'invalidInput');
   const { db } = deps;
   const now = deps.now();
   await runTx(db, async (tx) => {
@@ -411,19 +448,71 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
     const slot = await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, slotId)));
     const queue = await getOrFail<QueueDoc>(tx, db.doc(paths.queue(eid, slotId)));
     if (queueLimit !== undefined && !validQueueLimit(slot.kind, queueLimit)) fail('invalid-argument', 'invalidInput');
+    // PC 運用は学生枠だけ（教員相談は担当ごとにブースを持つ）
+    if (adminManaged !== undefined && slot.kind !== 'student') fail('invalid-argument', 'invalidInput');
     const ts = Timestamp.fromDate(now);
-    const next: SlotDoc = {
+    const prevConsult = slot.consultMinutes ?? null;
+    const prevManaged = slot.kind === 'student' && slot.adminManaged === true;
+    const next = {
       ...slot,
       ...(paused !== undefined ? { paused } : {}),
       ...(queueLimit !== undefined ? { queueLimit: queueLimit as number } : {}),
+      ...(nextConsult !== undefined ? { consultMinutes: nextConsult } : {}),
+      ...(adminManaged !== undefined ? { adminManaged } : {}),
       updatedAt: ts,
-    };
-    tx.update(db.doc(paths.slot(eid, slotId)), { paused: next.paused, queueLimit: next.queueLimit, updatedAt: ts });
+    } as SlotDoc;
+    tx.update(db.doc(paths.slot(eid, slotId)), {
+      paused: next.paused,
+      queueLimit: next.queueLimit,
+      consultMinutes: next.consultMinutes ?? null,
+      ...(next.kind === 'student' ? { adminManaged: next.adminManaged === true } : {}),
+      updatedAt: ts,
+    });
     writeBoardSlot(tx, db, eid, slotId, event, next, queue, now);
     if (next.queueLimit !== slot.queueLimit) {
       audit(tx, db, eid, event, me, 'queueLimit.change', slotId, { from: slot.queueLimit, to: next.queueLimit }, now);
     }
     if (next.paused !== slot.paused) audit(tx, db, eid, event, me, 'slot.update', slotId, { paused: next.paused }, now);
+    if ((next.consultMinutes ?? null) !== prevConsult) audit(tx, db, eid, event, me, 'slot.update', slotId, { consultMinutes: next.consultMinutes ?? null }, now);
+    if (next.kind === 'student' && (next.adminManaged === true) !== prevManaged) {
+      audit(tx, db, eid, event, me, 'slot.update', slotId, { adminManaged: next.adminManaged === true }, now);
+    }
+  });
+}
+
+/**
+ * 管理者が PC から学生枠の列を操作する（呼出・開始・完了・保留・復帰）。相談員の端末と同じ処理（queueOps）を使い、
+ * 管理者が呼んだ・開始した整理券は staffUid が null になる（占有中の相談員端末からも続きの操作ができる）。
+ * 操作のたびに auditLog に残す（個人情報は入れない）。
+ */
+async function queueAction(deps: Deps, me: Caller, req: Extract<AdminRequest, { op: 'queueAction' }>): Promise<CallNextResponse | undefined> {
+  const eid = eidOf(req);
+  const slotId = slotIdOf(req.slotId);
+  const action = req.action;
+  if (!(QUEUE_ACTIONS as readonly unknown[]).includes(action) || slotId === FACULTY_SLOT_ID) fail('invalid-argument', 'invalidInput');
+  const ticketId = action === 'call' ? null : ticketIdOf(req);
+  const { db } = deps;
+  const now = deps.now();
+  return runTx(db, async (tx) => {
+    const l = await loadSlot(tx, db, eid, slotId);
+    if (l.slot.kind !== 'student') fail('invalid-argument', 'invalidInput');
+    const c: QueueTarget = { ...l, eid, slotId, booth: l.slot.location };
+    if (action !== 'call') requireStaffEvent(l.event);
+    let number: number | null = null;
+    let res: CallNextResponse | undefined;
+    if (action === 'call') {
+      res = await callNextOp(tx, db, c, null, now);
+      number = res.number;
+    } else {
+      const id = ticketId as string;
+      number = [...l.queue.serving, ...l.queue.skipped].find((e) => e.ticketId === id)?.number ?? null;
+      if (action === 'start') await startConsultOp(tx, db, c, null, id, now);
+      else if (action === 'complete') await completeConsultOp(tx, db, c, null, id, now);
+      else if (action === 'hold') await skipTicketOp(tx, db, c, null, id, now);
+      else await returnTicketOp(tx, db, c, id, now);
+    }
+    audit(tx, db, eid, l.event, me, 'queue.adminAction', slotId, { action, number }, now);
+    return res;
   });
 }
 
@@ -530,6 +619,8 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
       return operators.operatorAction(deps, ctx, req);
     case 'setOperatorRole':
       return operators.setOperatorRole(deps, ctx, req);
+    case 'updateOperator':
+      return operators.updateOperator(deps, ctx, req);
     case 'recordLogin':
       return withAudit(deps, me, eidOf(req), 'admin.login');
     case 'createEvent':
@@ -561,7 +652,9 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
     case 'setGlobalPaused':
       return setGlobalPaused(deps, me, eidOf(req), req.paused);
     case 'updateSlotSettings':
-      return updateSlotSettings(deps, me, eidOf(req), slotIdOf(req.slotId), req.paused, req.queueLimit);
+      return updateSlotSettings(deps, me, eidOf(req), slotIdOf(req.slotId), req);
+    case 'queueAction':
+      return queueAction(deps, me, req);
     case 'forceRelease':
       return forceRelease(deps, me, eidOf(req), slotIdOf(req.slotId), req.staffUid);
     case 'dashboard':

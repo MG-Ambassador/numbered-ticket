@@ -7,7 +7,9 @@
 // | 開場・閉場・強制解除                   | ◯      | ◯          | ◯    | ◯            | －       |
 // | イベント・枠の作成と編集               | ◯      | ◯          | ◯    | ◯            | －       |
 // | コードの表示・再発行                   | ◯      | ◯          | ◯    | ◯            | －       |
+// | 学生ブースの列の操作（呼出〜終了・保留）| ◯      | ◯          | ◯    | ◯            | －       |
 // | アカウント管理                         | ◯ 全員 | ◯ 教員以下 | －   | －           | －       |
+// | 自分の運営ID・表示名の変更             | ◯      | ◯          | －   | －           | －       |
 import type { AdminOp } from './api.js';
 
 export const OPERATOR_ROLES = ['developer', 'owner', 'faculty', 'ambassador', 'staff'] as const;
@@ -32,14 +34,16 @@ export type Permission =
   | 'event.manage'
   /** 入場コード・スタッフコードの表示と再発行 */
   | 'codes.manage'
+  /** 管理画面から学生ブースの列を操作する（呼出・開始・終了・保留・復帰） */
+  | 'queue.operate'
   /** アカウント管理 */
   | 'accounts.manage';
 
 const GRANTS: Record<OperatorRole, readonly Permission[]> = {
-  developer: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'accounts.manage'],
-  owner: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'accounts.manage'],
-  faculty: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage'],
-  ambassador: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage'],
+  developer: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate', 'accounts.manage'],
+  owner: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate', 'accounts.manage'],
+  faculty: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'],
+  ambassador: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'],
   staff: ['event.view', 'event.toggle'],
 };
 
@@ -76,6 +80,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   openEvent: 'event.operate',
   closeEvent: 'event.operate',
   forceRelease: 'event.operate',
+  queueAction: 'queue.operate',
   createEvent: 'event.manage',
   updateEvent: 'event.manage',
   importSlots: 'event.manage',
@@ -88,6 +93,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   createOperator: 'accounts.manage',
   operatorAction: 'accounts.manage',
   setOperatorRole: 'accounts.manage',
+  updateOperator: 'accounts.manage',
 };
 
 /** ログインの有効期間（質問箱と同じ8時間・延長なし）。ルール（firestore.rules）の 28800 と同じ値 */

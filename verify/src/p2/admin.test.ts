@@ -49,6 +49,7 @@ const ADMIN = adminCaller();
 const call = <T = unknown>(req: AdminRequest, d = deps) => admin(d, ADMIN, req) as Promise<T>;
 
 const SETTINGS: EventSettings = {
+  kind: 'booth',
   title: '2027年3月 オープンキャンパス',
   opensAt: '2027-03-20T10:00:00+09:00',
   closesAt: '2027-03-20T16:00:00+09:00',
@@ -56,6 +57,8 @@ const SETTINGS: EventSettings = {
   skipReturnMinutes: 10,
   themes: ['入試', '授業', '学生生活'],
 };
+
+const SINGLE: EventSettings = { ...SETTINGS, kind: 'single' };
 
 const CSV = `id,nickname,department,bio,tags,location,order
 ,みさき,心理学部 2年,"部活と勉強の両立、""留学""の話ができます",留学 部活,A-1,1
@@ -119,21 +122,82 @@ describe('A-01 管理者の認証', () => {
 // ---------------------------------------------------------------------------
 
 describe('A-02 イベント設定・A-03 コード', () => {
-  it('イベントを作ると、コード・教員相談の枠・board・auditLog がそろう', async () => {
-    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS });
+  it('単一型のイベントを作ると、コード・教員相談の枠・board・auditLog がそろう', async () => {
+    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE });
     const event = await read<EventDoc>(paths.event(eid));
-    expect(event).toMatchObject({ state: 'scheduled', nextTicketNumber: 101, paused: false, themes: SETTINGS.themes });
+    expect(event).toMatchObject({ kind: 'single', state: 'scheduled', nextTicketNumber: 101, paused: false, themes: SETTINGS.themes });
     expect(event.opensAt.toMillis()).toBe(Date.parse(SETTINGS.opensAt));
 
     const codes = await read<SecretCodesDoc>(paths.secretCodes(eid));
     expect(codes.entryCode).toMatch(/^\d{7}$/);
     expect(codes.facultyCode).toMatch(/^\d{8}$/);
     expect(codes.slotCodes).toEqual({});
-    expect(isGuessableCode(codes.entryCode) || isGuessableCode(codes.facultyCode)).toBe(false);
+    expect(isGuessableCode(codes.entryCode) || isGuessableCode(codes.facultyCode!)).toBe(false);
 
     expect((await read<SlotDoc>(paths.slot(eid, FACULTY_SLOT_ID))).kind).toBe('faculty');
     expect((await read<BoardDoc>(paths.board(eid))).slots[FACULTY_SLOT_ID]).toMatchObject({ status: 'preparing' });
     expect((await logs(eid)).map((l) => l.action)).toEqual(['event.create']);
+  });
+
+  it('ブース型のイベントは、教員枠・教員の列・board の教員項目・教員コードを作らない', async () => {
+    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS });
+    expect(await read<EventDoc>(paths.event(eid))).toMatchObject({ kind: 'booth' });
+    const codes = await read<SecretCodesDoc>(paths.secretCodes(eid));
+    expect(codes.facultyCode).toBeNull();
+    expect(codes.entryCode).toMatch(/^\d{7}$/);
+    expect((await db.doc(paths.slot(eid, FACULTY_SLOT_ID)).get()).exists).toBe(false);
+    expect((await db.doc(paths.queue(eid, FACULTY_SLOT_ID)).get()).exists).toBe(false);
+    expect((await read<BoardDoc>(paths.board(eid))).slots).toEqual({});
+    expect((await call<ViewCodesResponse>({ op: 'viewCodes', eid })).facultyCode).toBeNull();
+  });
+
+  it('kind が無い・不正な作成は拒否。kind は作成後に変えられない', async () => {
+    const { kind: _k, ...noKind } = SETTINGS;
+    for (const bad of [noKind, { ...SETTINGS, kind: 'both' }, { ...SETTINGS, kind: null }, { ...SETTINGS, kind: 1 }]) {
+      await expectReason(call({ op: 'createEvent', settings: bad as never }), 'invalidInput');
+    }
+    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS });
+    await expectReason(call({ op: 'updateEvent', eid, settings: { kind: 'single' } as never }), 'invalidInput');
+    await expectReason(call({ op: 'updateEvent', eid, settings: { title: 'x', kind: 'booth' } as never }), 'invalidInput');
+    expect(await read<EventDoc>(paths.event(eid))).toMatchObject({ kind: 'booth', title: SETTINGS.title });
+  });
+
+  it('単一型には学生枠を登録・CSV 取り込みできない。ブース型は教員枠の編集・教員コードの再発行ができない', async () => {
+    const single = (await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE })).eid;
+    await expectReason(call({ op: 'importSlots', eid: single, csv: CSV }), 'noStudentSlots');
+    await expectReason(
+      call({ op: 'upsertSlot', eid: single, slot: { nickname: 'ゆい', department: '', bio: '', tags: [], location: null, order: 1 } }),
+      'noStudentSlots',
+    );
+    await expectReason(call({ op: 'reissueCode', eid: single, kind: 'slot', slotId: 's1' }), 'noStudentSlots');
+    expect((await db.collection(paths.slots(single)).get()).size).toBe(1); // 教員枠だけ
+    await call({ op: 'reissueCode', eid: single, kind: 'faculty' });
+
+    const booth = (await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS })).eid;
+    const profile = { title: '教員相談', fields: [], description: '' };
+    await expectReason(call({ op: 'updateFacultyProfile', eid: booth, profile }), 'noFacultySlot');
+    await expectReason(call({ op: 'reissueCode', eid: booth, kind: 'faculty' }), 'noFacultySlot');
+    expect((await read<SecretCodesDoc>(paths.secretCodes(booth))).facultyCode).toBeNull();
+  });
+
+  it('ブース型では教員コードでログインできない。kind の無い既存イベントは学生・教員の両方が動く', async () => {
+    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS });
+    const { slotIds } = await call<{ slotIds: string[] }>({ op: 'importSlots', eid, csv: CSV });
+    const codes = await read<SecretCodesDoc>(paths.secretCodes(eid));
+    for (const uid of ['st-b1', 'st-b2']) await auth.createUser({ uid });
+    // 教員コードが無いので、どんな8桁も教員としては入れない（null と照合されない）
+    await expectReason(staff.staffLogin(deps, anonymous('st-b1'), { code: FACULTY_CODE }), 'wrongCode');
+    await expect(staff.staffLogin(deps, anonymous('st-b2'), { code: codes.slotCodes[slotIds[0]!]! })).resolves.toMatchObject({ role: 'student' });
+  });
+
+  it('kind の無い既存イベントは、学生・教員の両方が動く', async () => {
+    for (const uid of ['st-l1']) await auth.createUser({ uid });
+    await seedEvent({ eid: 'legacy' });
+    expect((await read<EventDoc>(paths.event('legacy'))).kind).toBeUndefined();
+    await expect(staff.staffLogin(deps, anonymous('st-l1'), { code: FACULTY_CODE })).resolves.toMatchObject({ role: 'faculty' });
+    await call({ op: 'importSlots', eid: 'legacy', csv: CSV });
+    await call({ op: 'updateFacultyProfile', eid: 'legacy', profile: { title: '教員相談', fields: [], description: '' } });
+    await call({ op: 'reissueCode', eid: 'legacy', kind: 'faculty' });
   });
 
   it('設定の検証: 時刻の前後、相談時間の範囲、テーマの重複、URL', async () => {
@@ -151,7 +215,7 @@ describe('A-02 イベント設定・A-03 コード', () => {
   });
 
   it('相談時間を変えると board の目安時間の材料も変わる。閉場後は変えられない', async () => {
-    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SETTINGS });
+    const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE });
     await call({ op: 'updateEvent', eid, settings: { consultMinutes: 15 } });
     expect((await read<EventDoc>(paths.event(eid))).consultMinutes).toBe(15);
     expect((await read<BoardDoc>(paths.board(eid))).slots[FACULTY_SLOT_ID]!.avgConsultSeconds).toBe(900);
@@ -242,14 +306,14 @@ describe('A-04 枠の登録', () => {
     expect((await read<StudentSlotDoc>(paths.slot(eid, slotIds[1]!))).profile.tags).toEqual(['就職', '資格']);
     expect((await read<QueueDoc>(paths.queue(eid, slotIds[0]!))).waiting).toEqual([]);
     const board = await read<BoardDoc>(paths.board(eid));
-    expect(Object.keys(board.slots).sort()).toEqual([FACULTY_SLOT_ID, ...slotIds].sort());
+    expect(Object.keys(board.slots).sort()).toEqual([...slotIds].sort());
     expect(board.slots[slotIds[0]!]!.status).toBe('preparing');
     expect((await logs(eid)).find((l) => l.action === 'slot.import')?.detail).toEqual({ count: 2 });
 
     // 枠ごとに別のスタッフコードができる。先頭4桁はどのコードとも重ならない
     const codes = await read<SecretCodesDoc>(paths.secretCodes(eid));
     expect(Object.keys(codes.slotCodes).sort()).toEqual([...slotIds].sort());
-    const all = [codes.entryCode, codes.facultyCode, ...Object.values(codes.slotCodes)];
+    const all = [codes.entryCode, ...Object.values(codes.slotCodes)];
     expect(new Set(all.map((c) => c.slice(0, 4))).size).toBe(all.length);
     expect(Object.values(codes.slotCodes).every((c) => /^\d{8}$/.test(c) && !isGuessableCode(c))).toBe(true);
 
@@ -292,7 +356,7 @@ describe('A-04 枠の登録', () => {
       [3, 'bio'],
       [4, 'bio'],
     ]);
-    expect((await db.collection(paths.slots(eid)).get()).size).toBe(1); // 教員相談の枠だけ
+    expect((await db.collection(paths.slots(eid)).get()).size).toBe(0);
   });
 
   it('CSV の誤り: 見出しの不足、必須の空欄、長すぎる値、ID の重複、教員相談の枠の ID', async () => {
@@ -315,10 +379,11 @@ describe('A-04 枠の登録', () => {
     });
     expect((await read<StudentSlotDoc>(paths.slot(eid, slotIds[0]!))).profile.tags).toEqual(['留学']);
 
-    await call({ op: 'updateFacultyProfile', eid, profile: { title: '教員相談', fields: ['入試'], description: '学部の先生が対応します' } });
-    expect((await read<SlotDoc>(paths.slot(eid, FACULTY_SLOT_ID))).profile).toMatchObject({ title: '教員相談' });
+    const single = (await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE })).eid;
+    await call({ op: 'updateFacultyProfile', eid: single, profile: { title: '教員相談', fields: ['入試'], description: '学部の先生が対応します' } });
+    expect((await read<SlotDoc>(paths.slot(single, FACULTY_SLOT_ID))).profile).toMatchObject({ title: '教員相談' });
     await expectReason(
-      call({ op: 'updateFacultyProfile', eid, profile: { title: '教員相談', fields: [], description: 'LINE ID: abc' } }),
+      call({ op: 'updateFacultyProfile', eid: single, profile: { title: '教員相談', fields: [], description: 'LINE ID: abc' } }),
       'containsContact',
     );
   });
@@ -364,7 +429,7 @@ describe('A-05 当日の操作', () => {
     await call({ op: 'openEvent', eid: 'e1' }); // 2回目は何もしない
 
     await seedVisitors('e1', ['a', 'b', 'c']);
-    const issue = (u: string) => visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', grade: null, themes: [], memo: '秘密のメモ' });
+    const issue = (u: string) => visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: '秘密のメモ' });
     const [a, b, c] = [await issue('a'), await issue('b'), await issue('c')];
     await staff.callNext(deps, staffCaller('staff-s1', 'student'));
     await staff.startConsult(deps, staffCaller('staff-s1', 'student'), { ticketId: a.ticketId });
@@ -392,7 +457,7 @@ describe('A-05 当日の操作', () => {
     const board = await read<BoardDoc>(paths.board('e1'));
     expect(board.paused).toBe(true);
     expect(Object.values(board.slots).every((s) => s.pauseReason === 'global')).toBe(true);
-    await expectReason(visitor.issueTicket(deps, visitorCaller('g'), { slotId: 's1', grade: null, themes: [], memo: null }), 'globalPaused');
+    await expectReason(visitor.issueTicket(deps, visitorCaller('g'), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null }), 'globalPaused');
 
     await call({ op: 'setGlobalPaused', eid: 'e1', paused: false });
     const after = await read<BoardDoc>(paths.board('e1'));
@@ -415,7 +480,7 @@ describe('A-05 当日の操作', () => {
     await seedEvent();
     await seedStaff('e1', [{ uid: 'staff-s1', role: 'student', slotId: 's1' }, { uid: 'next', role: 'student', allowedSlotId: 's1' }]);
     await seedVisitors('e1', ['f']);
-    const t = await visitor.issueTicket(deps, visitorCaller('f'), { slotId: 's1', grade: null, themes: [], memo: null });
+    const t = await visitor.issueTicket(deps, visitorCaller('f'), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null });
     await staff.callNext(deps, staffCaller('staff-s1', 'student'));
 
     await expectReason(call({ op: 'forceRelease', eid: 'e1', slotId: 's1', staffUid: 'someone' }), 'notAssigned');
@@ -438,7 +503,7 @@ describe('A-05 当日の操作', () => {
       { uid: 'fac-1', role: 'faculty', booth: 'F-2' },
     ]);
     await seedVisitors('e1', ['f']);
-    const t = await visitor.issueTicket(deps, visitorCaller('f'), { slotId: FACULTY_SLOT_ID, grade: null, themes: [], memo: null });
+    const t = await visitor.issueTicket(deps, visitorCaller('f'), { slotId: FACULTY_SLOT_ID, callName: 'テスト', grade: null, themes: [], memo: null });
     await staff.callNext(deps, staffCaller('fac-0', 'faculty'));
 
     await call({ op: 'forceRelease', eid: 'e1', slotId: FACULTY_SLOT_ID, staffUid: 'fac-0' });
@@ -455,7 +520,7 @@ describe('A-06 ダッシュボード・A-07 統計', () => {
     await seedEvent({ studentSlots: [{ id: 's1', queueLimit: 10 }] });
     const uids = Array.from({ length: 3 }, (_, i) => `d${i}`);
     await seedVisitors('e1', uids);
-    for (const u of uids) await visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', grade: null, themes: [], memo: null });
+    for (const u of uids) await visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null });
     for (let i = 0; i < 4; i++) await expectReason(staff.staffLogin(deps, anonymous(`bad-${i}`), { code: '00000000' }), 'wrongCode');
     await expectReason(visitor.enterEvent(deps, anonymous('bad-v'), { code: '0000000' }), 'wrongCode');
 
@@ -496,7 +561,7 @@ describe('A-06 ダッシュボード・A-07 統計', () => {
   it('previewStats は当日の整理券から計算するだけで保存しない', async () => {
     await seedEvent();
     await seedVisitors('e1', ['p']);
-    await visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', grade: '高校2年', themes: ['入試'], memo: null });
+    await visitor.issueTicket(deps, visitorCaller('p'), { slotId: 's1', callName: 'テスト', grade: '高校2年', themes: ['入試'], memo: null });
     const stats = await call<{ issued: number; gradeTheme: unknown }>({ op: 'previewStats', eid: 'e1' });
     expect(stats).toMatchObject({ issued: 1, gradeTheme: { 高校2年: { 入試: 1 } } });
     expect((await db.collection(`events/e1/stats`).get()).size).toBe(0);

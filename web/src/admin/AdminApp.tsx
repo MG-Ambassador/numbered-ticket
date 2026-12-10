@@ -7,9 +7,10 @@ import { FUNCTION_NAMES, passwordValid, PASSWORD_MIN_LENGTH, type AdminRequest, 
 import { clients } from '../firebase';
 import { ApiError, call, errorMessage } from '../lib/api';
 import { useAuthState } from '../lib/hooks';
-import { Loading, Notice } from '../ui';
+import { Loading, Logo, Notice } from '../ui';
 import './admin.css';
 import { Console } from './Console';
+import { RELOGIN_KEY } from './OperatorManager';
 import { fetchIdentity, productionSession } from './session';
 
 const c = clients('admin');
@@ -45,7 +46,7 @@ export function AdminApp() {
     };
   }, [user?.uid, isAdmin, auth.claims.opv]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const session = useMemo(() => (user && isAdmin && identity && !identity.mustChange ? productionSession(user, identity) : null), [user, isAdmin, identity]);
+  const session = useMemo(() => (user && isAdmin && identity && !identity.mustChange ? productionSession(user, identity, setIdentity) : null), [user, isAdmin, identity]);
 
   if (!auth.ready) return <Loading />;
   if (!user) return <Login />;
@@ -80,17 +81,24 @@ export function AdminApp() {
   return <Console session={session} onSignOut={() => void signOut(c.auth)} />;
 }
 
-function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+function Shell({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
-    <div className="adm adm-solo">
-      <main className="adm-card hero">
-        <div className="adm-card-head">
-          <span className="eyebrow">管理者 · ADMIN</span>
-          <h1>{title}</h1>
+    <main className="adm solo">
+      <Logo variant="lockup-3line" height={64} className="solo-logo" />
+      <section className="solo-card" aria-labelledby="solo-h">
+        <div className="solo-head">
+          <span className="eyebrow">OC CONSULTATION · ADMIN</span>
+          <h1 className="hs" id="solo-h">
+            {title}
+          </h1>
+          {lead && <p className="bm soft p">{lead}</p>}
         </div>
-        <div className="adm-body">{children}</div>
-      </main>
-    </div>
+        {children}
+        <div className="solo-foot">
+          <a href="/">← 来場者用の画面へ戻る</a>
+        </div>
+      </section>
+    </main>
   );
 }
 
@@ -114,7 +122,13 @@ function useIdleLogout(active: boolean) {
 // ---- ログイン（運営ID・パスワード） ------------------------------------------------
 
 function Login() {
-  const [loginId, setLoginId] = useState('');
+  // 自分の ID を変えた直後なら、新しい ID を入れておき、案内を出す
+  const [renamed] = useState(() => {
+    const id = sessionStorage.getItem(RELOGIN_KEY);
+    if (id) sessionStorage.removeItem(RELOGIN_KEY);
+    return id;
+  });
+  const [loginId, setLoginId] = useState(renamed ?? '');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,29 +149,34 @@ function Login() {
   }
 
   return (
-    <Shell title="管理者ログイン">
-      <form className="list" onSubmit={(e) => void submit(e)}>
-        <div className="field">
-          <label className="label" htmlFor="a-id">
-            運営ID
-          </label>
-          <input id="a-id" className="in" autoComplete="username" autoCapitalize="none" spellCheck={false} value={loginId} onChange={(e) => setLoginId(e.target.value)} />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="a-pass">
-            パスワード
-          </label>
-          <input id="a-pass" className="in" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
+    <Shell title="運営管理画面" lead="運営IDとパスワードでログインして、当日のブース運営や記録の確認を行います。アカウントは運営責任者が発行します。">
+      <form className="list" aria-label="運営ログイン" onSubmit={(e) => void submit(e)}>
+        {renamed && !error && (
+          <Notice kind="info" icon="key">
+            ID を変更しました。新しい ID で再度ログインしてください
+          </Notice>
+        )}
         {error && (
           <Notice kind="danger" icon="alert">
             {error}
           </Notice>
         )}
+        <div className="field">
+          <label className="label" htmlFor="a-id">
+            運営ID
+          </label>
+          <input id="a-id" className="in" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={40} value={loginId} onChange={(e) => setLoginId(e.target.value)} disabled={busy} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="a-pass">
+            パスワード
+          </label>
+          <input id="a-pass" className="in" type="password" name="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
+        </div>
         <button className="btn" type="submit" disabled={busy || !loginId || !password}>
-          ログイン
+          {busy ? 'ログインしています…' : 'ログイン'}
         </button>
-        <p className="small p">ログインは8時間で切れます。アカウントの発行・再発行は、責任者または開発者にご連絡ください。</p>
+        <p className="small p">ログインは8時間で切れます。</p>
       </form>
     </Shell>
   );

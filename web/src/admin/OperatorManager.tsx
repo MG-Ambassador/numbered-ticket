@@ -1,17 +1,22 @@
 // アカウント管理（accounts.manage: 開発者・責任者）。明学の質問箱の「担当者管理」と同じ操作:
 // 作成（仮パスワードは一度だけ表示）・再発行・利用停止・再開・ロール変更
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { OPERATOR_ROLES, ROLE_LABELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary } from '@nt/shared';
+import { OPERATOR_ROLES, ROLE_LABELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary, type UpdateOperatorResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Loading, Notice } from '../ui';
 import { Card } from './Card';
 import { useConfirm } from './Confirm';
 import type { AdminSession } from './session';
 
-export function OperatorManager({ session }: { session: AdminSession }) {
+/** 自分の ID を変えたとき、ログイン画面に案内と新しい ID を引き継ぐ（sessionStorage） */
+export const RELOGIN_KEY = 'adm-relogin-id';
+
+export function OperatorManager({ session, onSignOut }: { session: AdminSession; onSignOut: () => void }) {
   const [list, setList] = useState<OperatorSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<{ title: string; loginId: string; password: string } | null>(null);
+  const [editing, setEditing] = useState<OperatorSummary | null>(null);
+  /** 自分の ID を変えた。メッセージを出してからログアウトする */
   const { confirm, element } = useConfirm();
   const allowed = manageableRoles(session.identity.role);
 
@@ -71,11 +76,33 @@ export function OperatorManager({ session }: { session: AdminSession }) {
     });
   }
 
+  async function saveEdit(o: OperatorSummary, newLoginId: string, displayName: string): Promise<boolean> {
+    const mine = o.loginId === session.identity.loginId;
+    const res = await act(() =>
+      session.api<UpdateOperatorResponse>({
+        op: 'updateOperator',
+        loginId: o.loginId,
+        ...(newLoginId !== o.loginId ? { newLoginId } : {}),
+        ...(displayName !== o.displayName ? { displayName } : {}),
+      }),
+    );
+    if (!res) return false;
+    if (mine && res.idChanged) {
+      // 自分の旧 ID のログインはもう無効。ほかの通信が先に期限切れでログアウトさせても伝わるよう、
+      // 案内はログイン画面に引き継いでから自分でログアウトする
+      sessionStorage.setItem(RELOGIN_KEY, res.loginId);
+      onSignOut();
+    }
+    else if (mine) session.updateIdentity({ displayName: res.displayName });
+    return true;
+  }
+
   return (
     <>
     {element}
+    {editing && <EditSheet o={editing} mine={editing.loginId === session.identity.loginId} onSave={saveEdit} onClose={() => setEditing(null)} />}
     <Card title="運営アカウント" aside={list ? `${list.length}件` : undefined} bodyless>
-      <div className="adm-body" style={{ paddingBottom: 16 }}>
+      <div className="stack-y" style={{ padding: 24 }}>
       <p className="small p">
         運営ID＋パスワードでログインするアカウントです。ロールごとの権限: 開発者・責任者はすべて、教員・アンバサダーはアカウント管理以外、スタッフは当日の確認と受付の切り替えだけです。
       </p>
@@ -87,7 +114,7 @@ export function OperatorManager({ session }: { session: AdminSession }) {
       {issued && (
         <Notice kind="warn" icon="alert" onClose={() => setIssued(null)}>
           <strong>{issued.title}</strong>（運営ID: {issued.loginId}）
-          <div className="memo num" style={{ fontSize: 18, overflowWrap: 'anywhere', margin: '6px 0' }}>
+          <div className="memo num tm" style={{ overflowWrap: 'anywhere', margin: '8px 0' }}>
             {issued.password}
           </div>
           この画面を閉じると二度と表示されません。本人に直接伝えてください。初回のログインでパスワードを変えてもらいます。
@@ -97,8 +124,8 @@ export function OperatorManager({ session }: { session: AdminSession }) {
       {list === null && !error && <Loading />}
       </div>
       {list && (
-        <div className="adm-scroll">
-          <table className="adm-tbl">
+        <div className="scroll">
+          <table>
             <thead>
               <tr>
                 <th scope="col">運営ID</th>
@@ -121,7 +148,7 @@ export function OperatorManager({ session }: { session: AdminSession }) {
                     <td>{o.displayName}</td>
                     <td>
                       {manageable ? (
-                        <select className="sel" aria-label={`${o.loginId} のロール`} style={{ width: 'auto' }} value={o.role} onChange={(e) => changeRole(o, e.target.value as OperatorRole)}>
+                        <select className="sel compact" aria-label={`${o.loginId} のロール`} value={o.role} onChange={(e) => changeRole(o, e.target.value as OperatorRole)}>
                           {OPERATOR_ROLES.filter((r) => allowed.includes(r) || r === o.role).map((r) => (
                             <option key={r} value={r} disabled={!allowed.includes(r)}>
                               {ROLE_LABELS[r]}
@@ -133,11 +160,16 @@ export function OperatorManager({ session }: { session: AdminSession }) {
                       )}
                     </td>
                     <td>
-                      <span className={`adm-tag adm-tag--${o.active ? (o.mustChange ? 'change' : 'ok') : 'normal'}`}>{o.active ? (o.mustChange ? '仮パスワード（未変更）' : '有効') : '停止中'}</span>
+                      <span className={`tag ${o.active ? (o.mustChange ? 'change' : 'ok') : ''}`}>{o.active ? (o.mustChange ? '仮パスワード（未変更）' : '有効') : '停止中'}</span>
                     </td>
                     <td>
-                      {manageable ? (
-                        <span className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      {manageable || mine ? (
+                        <span className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                          <button className="quiet" onClick={() => setEditing(o)}>
+                            編集
+                          </button>
+                          {manageable && (
+                            <>
                           <button className="quiet" onClick={() => action(o, 'reset')}>
                             再発行
                           </button>
@@ -149,6 +181,8 @@ export function OperatorManager({ session }: { session: AdminSession }) {
                             <button className="quiet" onClick={() => action(o, 'enable')}>
                               再開
                             </button>
+                          )}
+                            </>
                           )}
                         </span>
                       ) : (
@@ -174,6 +208,66 @@ export function OperatorManager({ session }: { session: AdminSession }) {
         }}
       />
     </>
+  );
+}
+
+/** ID と表示名の変更。自分の ID を変えると再ログインになる */
+function EditSheet({ o, mine, onSave, onClose }: { o: OperatorSummary; mine: boolean; onSave: (o: OperatorSummary, newLoginId: string, displayName: string) => Promise<boolean>; onClose: () => void }) {
+  const [loginId, setLoginId] = useState(o.loginId);
+  const [displayName, setDisplayName] = useState(o.displayName);
+  const [busy, setBusy] = useState(false);
+  const normalized = normalizeLoginId(loginId);
+  const name = displayName.trim();
+  const changed = (normalized !== null && normalized !== o.loginId) || (name !== '' && name !== o.displayName);
+  const idChanged = normalized !== null && normalized !== o.loginId;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!normalized || !name || !changed) return;
+    setBusy(true);
+    const ok = await onSave(o, normalized, name);
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="op-edit-title" onSubmit={(e) => void submit(e)}>
+        <div className="grip" />
+        <span className="hl" id="op-edit-title">
+          {mine ? '自分の ID と名前を変える' : `${o.displayName}（${o.loginId}）の ID と名前を変える`}
+        </span>
+        <p className="small p">
+          ID を変えると、この人のいまのログインはすぐに無効になり、新しい ID で入り直してもらいます（パスワードは変わりません）。名前だけならログインはそのままです。
+          {mine && ' 自分の ID を変えると、メッセージのあとにログアウトします。'}
+        </p>
+        <div className="field">
+          <label className="label" htmlFor="op-edit-id">
+            運営ID（半角英数字・-・_ の3〜40文字）
+          </label>
+          <input id="op-edit-id" className="in" autoComplete="off" value={loginId} onChange={(e) => setLoginId(e.target.value)} aria-invalid={normalized === null} />
+        </div>
+        <div className="field">
+          <label className="label" htmlFor="op-edit-name">
+            表示名（40文字まで）
+          </label>
+          <input id="op-edit-name" className="in" autoComplete="off" maxLength={40} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+        </div>
+        {idChanged && mine && (
+          <Notice kind="warn" icon="alert">
+            自分の ID を変えると再ログインが必要です。新しい ID を控えてから変更してください。
+          </Notice>
+        )}
+        <div className="adm-dlg-ops">
+          <button type="button" className="btn2" disabled={busy} onClick={onClose}>
+            やめる
+          </button>
+          <button className="btn" type="submit" disabled={busy || !normalized || !name || !changed}>
+            変更する
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

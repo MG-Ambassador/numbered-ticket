@@ -38,7 +38,7 @@ import {
 const deps = makeDeps();
 
 function req(slotId: string, over: Partial<IssueTicketRequest> = {}): IssueTicketRequest {
-  return { slotId, grade: '高校3年', themes: ['入試'], memo: '指定校推薦について', ...over };
+  return { slotId, callName: 'テスト', grade: '高校3年', themes: ['入試'], memo: '指定校推薦について', ...over };
 }
 
 beforeEach(async () => {
@@ -260,6 +260,18 @@ describe('V-03 発券', () => {
     // 200字ちょうど・空白だけ（null になる）は通る
     const r = await visitor.issueTicket(deps, visitorCaller('q'), req('s1', { grade: null, themes: [], memo: '   ' }));
     expect((await read<TicketDoc>(paths.ticket('e1', r.ticketId))).memo).toBeNull();
+  });
+
+  it('呼び名: 前後の空白を除いて1〜10字。空・11字・改行や制御文字・文字列以外は拒否し、正常なら保存する', async () => {
+    await seedEvent();
+    await seedVisitors('e1', ['cn']);
+    const bad: unknown[] = ['', '   ', 'あ'.repeat(11), 'たろ\nう', 'たろ\u0000う', 'たろ\u2028う', undefined, 123, null];
+    for (const callName of bad) {
+      await expectReason(visitor.issueTicket(deps, visitorCaller('cn'), req('s1', { callName: callName as never })), 'invalidInput');
+    }
+    // 10字ちょうど（サロゲートペアは1字）・前後の空白は除く
+    const r = await visitor.issueTicket(deps, visitorCaller('cn'), req('s1', { callName: '  😀'.concat('あ'.repeat(9), '  ') }));
+    expect((await read<TicketDoc>(paths.ticket('e1', r.ticketId))).callName).toBe('😀' + 'あ'.repeat(9));
   });
 });
 

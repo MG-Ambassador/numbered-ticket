@@ -38,8 +38,32 @@ export type AuthClaims =
 // events/{eventId}
 // ---------------------------------------------------------------------------
 
+/**
+ * イベントの種類（作成時に固定）。
+ * - booth: ブース型（学生個別相談）。学生枠だけ。教員枠・教員コードは作らない
+ * - single: 単一型（教員個別相談）。全学で1列の教員枠（FACULTY_SLOT_ID）だけ。学生枠は登録できない
+ * ドキュメントに kind が無い既存のイベントは、学生・教員の両方を受け付ける（eventHasStudents / eventHasFaculty）
+ */
+export const EVENT_KINDS = ['booth', 'single'] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+export const EVENT_KIND_LABELS: Readonly<Record<EventKind, string>> = {
+  booth: 'ブース型（学生個別相談）',
+  single: '単一型（教員個別相談）',
+};
+
+/** そのイベントに学生枠（学生ブース）があるか。kind が無い既存のイベントは両方 */
+export function eventHasStudents(ev: { kind?: EventKind | undefined } | null | undefined): boolean {
+  return !ev?.kind || ev.kind === 'booth';
+}
+/** そのイベントに教員相談（教員枠・教員コード）があるか。kind が無い既存のイベントは両方 */
+export function eventHasFaculty(ev: { kind?: EventKind | undefined } | null | undefined): boolean {
+  return !ev?.kind || ev.kind === 'single';
+}
+
 /** 読める人: 自イベントのクレームを持つ全員、管理者 */
 export interface EventDoc {
+  /** イベントの種類。作成時に決まり、変えられない。無い（既存のイベント）なら学生・教員の両方 */
+  kind?: EventKind;
   /** 管理画面での表示名（例: "2027年3月 オープンキャンパス"） */
   title: string;
   state: EventState;
@@ -47,7 +71,7 @@ export interface EventDoc {
   closesAt: TimestampLike;
   /** 1組あたりの相談時間（分）。目安時間の初期値にも使う */
   consultMinutes: number;
-  /** スキップから復帰できる時間（分） */
+  /** 保留から復帰できる時間（分） */
   skipReturnMinutes: number;
   /** 相談テーマの選択肢 */
   themes: string[];
@@ -66,8 +90,8 @@ export interface EventDoc {
 export interface SecretCodesDoc {
   /** 入場コード（7桁、先頭0可） */
   entryCode: string;
-  /** 教員スタッフのコード（8桁）。教員相談は全学で一つの列なので、教員は共通 */
-  facultyCode: string;
+  /** 教員スタッフのコード（8桁）。教員相談は全学で一つの列なので、教員は共通。ブース型のイベントには教員がいないので null */
+  facultyCode: string | null;
   /**
    * 学生枠ごとのスタッフコード（枠 ID → 8桁）。そのコードでログインした端末は、その枠だけを担当できる。
    * 枠の登録で作り、枠の削除で消す。どのコードも先頭4桁が重ならない
@@ -105,6 +129,8 @@ interface SlotBase {
   paused: boolean;
   /** 列の上限（S-08）。学生 1〜10、教員 10〜80 */
   queueLimit: number;
+  /** 1組あたりの相談時間の目安（分、1〜60）。null ならイベントの consultMinutes。ドキュメントに無い場合も null 扱い */
+  consultMinutes: number | null;
   updatedAt: TimestampLike;
 }
 
@@ -116,6 +142,8 @@ export interface StudentSlotDoc extends SlotBase {
   location: string | null;
   /** 占有中のスタッフ（1枠1台）。null なら「準備中」 */
   occupant: { uid: string; since: TimestampLike } | null;
+  /** 管理者が PC から列を運用する枠。true なら占有者がいなくても「準備中」にせず受け付ける。ドキュメントに無い場合は false 扱い */
+  adminManaged: boolean;
 }
 
 /** 教員相談の枠は FACULTY_SLOT_ID の1つだけ。占有者は持たず、ブースは staff 側に持つ */
@@ -232,6 +260,8 @@ export interface TicketDoc {
   booth: string | null;
   /** 対応中のスタッフ */
   staffUid: string | null;
+  /** 呼び名（必須・1〜10字。ニックネーム可）。スタッフ・管理者の画面と呼出に使う。統計には入れず、閉場後の削除でドキュメントごと消える */
+  callName: string;
   /** 問診: 学年（任意）。統計に使うので閉場＋1時間まで残す */
   grade: string | null;
   /** 問診: 相談テーマ（5個まで）。統計に使う */
@@ -245,7 +275,7 @@ export interface TicketDoc {
   startedAt: TimestampLike | null;
   completedAt: TimestampLike | null;
   skippedAt: TimestampLike | null;
-  /** スキップ中のみ。これを過ぎると expired */
+  /** 保留中のみ。これを過ぎると expired */
   returnDeadline: TimestampLike | null;
   canceledAt: TimestampLike | null;
   expiredAt: TimestampLike | null;
@@ -313,6 +343,7 @@ export const AUDIT_ACTIONS = [
   'slot.update',
   'slot.import',
   'slot.delete',
+  'queue.adminAction',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

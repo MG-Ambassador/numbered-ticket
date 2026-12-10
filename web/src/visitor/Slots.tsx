@@ -7,6 +7,8 @@ import {
   FUNCTION_NAMES,
   GRADES,
   estimateWaitMinutes,
+  eventHasFaculty,
+  eventHasStudents,
   paths,
   type BoardDoc,
   type BoardSlot,
@@ -33,6 +35,22 @@ const REASON_STATE: Partial<Record<ErrorReason, Pick<BoardSlot, 'status' | 'paus
   preparing: { status: 'preparing', pauseReason: null },
 };
 
+const CALL_NAME_KEY = 'nt.visitor.callName';
+function readCallName(): string {
+  try {
+    return (localStorage.getItem(CALL_NAME_KEY) ?? '').slice(0, 40);
+  } catch {
+    return '';
+  }
+}
+function writeCallName(v: string): void {
+  try {
+    localStorage.setItem(CALL_NAME_KEY, v);
+  } catch {
+    /* プライベートブラウズなど */
+  }
+}
+
 function estText(m: number): string {
   return m <= 0 ? 'まもなく' : `およそ ${m}分`;
 }
@@ -56,7 +74,12 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
   const board = useDoc<BoardDoc>(c.db, paths.board(eid));
   const slots = useQuery<SlotDoc>(query(collection(c.db, paths.slots(eid)), orderBy('order')), `slots:${eid}`);
   const active = useDoc<TicketDoc>(c.db, activeTicketId ? paths.ticket(eid, activeTicketId) : null);
-  const [tab, setTab] = useState<'student' | 'faculty'>('student');
+  const [pickedTab, setTab] = useState<'student' | 'faculty'>('student');
+  // 種類が1つしかないイベントは切り替えを出さず、その一覧だけを出す（kind の無い既存のイベントは両方）
+  const hasStudents = eventHasStudents(ctx.event);
+  const hasFaculty = eventHasFaculty(ctx.event);
+  const both = hasStudents && hasFaculty;
+  const tab: 'student' | 'faculty' = both ? pickedTab : hasStudents ? 'student' : 'faculty';
   const [filters, setFilters] = useState<string[]>([]);
   const [sheet, setSheet] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -116,14 +139,16 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
       <h1 className="t1">
         相談を<span className="mark">えらぶ</span>
       </h1>
-      <div className="seg" role="tablist" aria-label="相談の種類">
-        <button role="tab" aria-selected={tab === 'student'} onClick={() => setTab('student')}>
-          学生相談<span>{acceptingStudents}名が受付中</span>
-        </button>
-        <button role="tab" aria-selected={tab === 'faculty'} onClick={() => setTab('faculty')}>
-          教員相談<span>待ち {fb?.waitingNumbers.length ?? 0}組</span>
-        </button>
-      </div>
+      {both && (
+        <div className="seg" role="tablist" aria-label="相談の種類">
+          <button role="tab" aria-selected={tab === 'student'} onClick={() => setTab('student')}>
+            学生相談<span>{acceptingStudents}名が受付中</span>
+          </button>
+          <button role="tab" aria-selected={tab === 'faculty'} onClick={() => setTab('faculty')}>
+            教員相談<span>待ち {fb?.waitingNumbers.length ?? 0}組</span>
+          </button>
+        </div>
+      )}
 
       {tab === 'student' ? (
         <>
@@ -257,6 +282,7 @@ function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: BoardSlot; 
 
 function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: SlotWithId; b: BoardSlot; onClose: () => void }) {
   const { c, event } = ctx;
+  const [callName, setCallName] = useState(() => [...readCallName()].slice(0, DEFAULTS.callNameMaxLength).join(''));
   const [grade, setGrade] = useState<Grade | null>(null);
   const [themes, setThemes] = useState<string[]>([]);
   const [memo, setMemo] = useState('');
@@ -267,16 +293,20 @@ function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: Slot
   const memoLen = [...memo].length;
 
   async function issue() {
+    const name = callName.trim();
+    if (!name) return;
     setBusy(true);
     setError(null);
     try {
+      writeCallName(name);
       const res = await call<IssueTicketRequest, IssueTicketResponse>(c.functions, FUNCTION_NAMES.issueTicket, {
         slotId: slot.id,
+        callName: name,
         grade,
         themes,
         memo: memo.trim() || null,
       });
-      ctx.openTicket(res.ticketId);
+      ctx.openTicket(res.ticketId, slot.id);
     } catch (e) {
       const err = toApiError(e);
       // 一覧を開いたあとで停止・満員になった場合も、一覧と同じ文言で理由を出す
@@ -323,6 +353,26 @@ function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: Slot
           slot.profile.bio && <p className="p">{slot.profile.bio}</p>
         )}
         <div className="divider" />
+        <div className="field">
+          <label className="label" htmlFor="v-callname">
+            お呼びするお名前（必須）
+          </label>
+          <input
+            id="v-callname"
+            className="in"
+            type="text"
+            autoComplete="off"
+            value={callName}
+            onChange={(e) => setCallName([...e.target.value].filter((ch) => ch !== '\n').slice(0, DEFAULTS.callNameMaxLength).join(''))}
+            placeholder="例：みさき"
+          />
+          <div className="between small" style={{ fontSize: 13 }}>
+            <span>ニックネームで構いません。順番が来たらこのお名前でお呼びします</span>
+            <span className="num">
+              {[...callName].length} / {DEFAULTS.callNameMaxLength}
+            </span>
+          </div>
+        </div>
         <fieldset>
           <legend className="label">学年（任意）</legend>
           <div className="chips">
@@ -392,7 +442,7 @@ function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: Slot
             </span>
           </div>
         )}
-        <button className="btn" onClick={issue} disabled={!!blocked || busy}>
+        <button className="btn" onClick={issue} disabled={!!blocked || busy || !callName.trim()}>
           {busy ? '発券しています' : '整理券を受け取る'}
         </button>
       </div>

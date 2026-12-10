@@ -55,7 +55,7 @@ export interface SeedOptions {
   state?: EventDoc['state'];
   paused?: boolean;
   /** 学生枠の ID と上限 */
-  studentSlots?: { id: string; queueLimit?: number; occupied?: boolean; paused?: boolean }[];
+  studentSlots?: { id: string; queueLimit?: number; occupied?: boolean; paused?: boolean; consultMinutes?: number | null; adminManaged?: boolean }[];
   /** 教員相談のブース数（0 なら準備中） */
   facultyBooths?: number;
 }
@@ -91,10 +91,12 @@ export async function seedEvent(opts: SeedOptions = {}): Promise<string> {
       order: i,
       paused: s.paused ?? false,
       queueLimit: s.queueLimit ?? DEFAULTS.studentQueueLimit.default,
+      consultMinutes: s.consultMinutes ?? null,
       updatedAt: ts,
       profile: { nickname: `学生${i}`, department: '心理学部 2年', bio: '', tags: [] },
       location: `A-${i + 1}`,
       occupant: occupied ? { uid: `staff-${s.id}`, since: ts } : null,
+      adminManaged: s.adminManaged ?? false,
     };
     const queue: QueueDoc = {
       kind: 'student',
@@ -116,6 +118,7 @@ export async function seedEvent(opts: SeedOptions = {}): Promise<string> {
     order: 100,
     paused: false,
     queueLimit: DEFAULTS.facultyQueueLimit.default,
+    consultMinutes: null,
     updatedAt: ts,
     profile: { title: '教員による個別相談', fields: [], description: '' },
     location: null,

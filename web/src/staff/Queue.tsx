@@ -23,7 +23,7 @@ import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Header, Icon, Loading, Notice, Switch } from '../ui';
 import type { StaffContext } from './StaffApp';
 
-/** S-06: 完了・スキップは5秒待ってから送る */
+/** S-06: 完了・保留は5秒待ってから送る */
 const UNDO_MS = 5000;
 /** S-04: 呼出3分超で口頭呼出を促す、相談15分超で注意色 */
 const CALL_WARN_MS = 3 * 60_000;
@@ -157,6 +157,8 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
           </Notice>
         )}
 
+        {isFaculty ? (
+          <>
         <div className="panel">
           <div>
             <span>列の上限{isFaculty ? '（全学）' : ''}</span>
@@ -231,7 +233,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
           {skipped.map((e) => (
             <div key={e.ticketId} className="skiprow">
               <span>
-                不在 No.{e.number} · 復帰まで <b className="num" style={{ fontWeight: 500 }}>{formatDuration(e.returnDeadline.toMillis() - now)}</b>
+                保留 No.{e.number} {byId.get(e.ticketId)?.callName ?? ''} · 復帰まで <b className="num" style={{ fontWeight: 500 }}>{formatDuration(e.returnDeadline.toMillis() - now)}</b>
               </span>
               <button
                 className="btn2"
@@ -255,6 +257,69 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
             担当を外れる（列は残ります）
           </button>
         )}
+          </>
+        ) : (
+          <>
+            {pauseText && (
+              <Notice kind="info" icon="pause">
+                受付を止めています（{pauseText}）。設定は管理画面から変えられます。
+              </Notice>
+            )}
+            <h2 className="t2" style={{ fontSize: 17 }}>
+              いまの方
+            </h2>
+            {current ? (
+              <div className="card hero pad">
+                <div className="between" style={{ alignItems: 'flex-start' }}>
+                  <div className="col" style={{ gap: 2 }}>
+                    <span className="tk-no">
+                      <span style={{ fontSize: 20, fontWeight: 500 }}>No.</span>
+                      <b>{current.number}</b>
+                    </span>
+                    <span className="hl">{curTicket?.callName ?? ''}{curTicket ? 'さん' : ''}</span>
+                  </div>
+                  <div className="col" style={{ gap: 4, alignItems: 'flex-end' }}>
+                    {current.state === 'calling' ? <span className="st st-calling">呼出中</span> : <span className="st st-progress">相談中</span>}
+                    {curTicket?.arrivingAt && current.state === 'calling' && <span className="st st-done">向かっています</span>}
+                    <span
+                      className={`timer${now - current.since.toMillis() > (current.state === 'calling' ? CALL_WARN_MS : CONSULT_WARN_MS) ? ' warn-text' : ''}`}
+                    >
+                      {formatDuration(now - current.since.toMillis())}
+                    </span>
+                  </div>
+                </div>
+                <div className="divider" />
+                <div className="col" style={{ gap: 4 }}>
+                  <span className="small">学年：{curTicket?.grade ?? '回答なし'}</span>
+                  <span className="small">
+                    テーマ：{curTicket && curTicket.themes.length ? curTicket.themes.map((x) => `#${x}`).join(' ') : '回答なし'}
+                  </span>
+                  {curTicket?.memo && <span className="memo">{curTicket.memo}</span>}
+                </div>
+              </div>
+            ) : (
+              <div className="card pad">
+                <p className="p">いま対応中の方はいません。</p>
+              </div>
+            )}
+            <div className="row small">
+              <Icon name="users" size={16} />
+              {q.waiting.length === 0 ? (
+                <span>お待ちの方はいません</span>
+              ) : (
+                <span>
+                  お待ち <b>{q.waiting.length}組</b> · 次は No.{q.waiting[0]!.number} {byId.get(q.waiting[0]!.ticketId)?.callName ?? ''}さん
+                </span>
+              )}
+            </div>
+            {skipped.length > 0 && <p className="small p">保留中 {skipped.length}組（復帰は管理画面から）</p>}
+            {!current && !pending && (
+              <button className="quiet" disabled={busy} onClick={() => void run(() => call(c.functions, FUNCTION_NAMES.releaseAssignment))}>
+                担当を外れる
+              </button>
+            )}
+          </>
+        )}
       </main>
 
       <div className="bar">
@@ -262,8 +327,8 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
           {pending ? (
             <div className="undo" role="status">
               <span>
-                No.{pending.number}
-                {pending.kind === 'complete' ? ' の相談を終えます' : ' を不在にします'}（<span className="num">{Math.max(0, Math.ceil((pending.until - now) / 1000))}</span>秒）
+                No.{pending.number} {byId.get(pending.ticketId)?.callName ?? ''}
+                {pending.kind === 'complete' ? ' の相談を終えます' : ' を保留にします'}（<span className="num">{Math.max(0, Math.ceil((pending.until - now) / 1000))}</span>秒）
               </span>
               <button onClick={() => setPending(null)}>
                 <Icon name="undo" size={16} />
@@ -292,6 +357,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
           ) : current.state === 'calling' ? (
             <CallingBar
               entry={current}
+              callName={curTicket?.callName}
               now={now}
               busy={busy}
               arriving={!!curTicket?.arrivingAt}
@@ -303,7 +369,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
               <div className="between" style={{ fontSize: 14 }}>
                 <span className="row">
                   <Icon name="clock" size={16} />
-                  No.{current.number} とご相談中
+                  No.{current.number} {curTicket?.callName ?? ''}さんとご相談中
                 </span>
                 <span className={`timer${now - current.since.toMillis() > CONSULT_WARN_MS ? ' warn-text' : ''}`}>{formatDuration(now - current.since.toMillis())}</span>
               </div>
@@ -324,7 +390,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
   );
 }
 
-function CallingBar({ entry, now, busy, arriving, onSkip, onStart }: { entry: ServingEntry; now: number; busy: boolean; arriving: boolean; onSkip: () => void; onStart: () => void }) {
+function CallingBar({ entry, callName, now, busy, arriving, onSkip, onStart }: { entry: ServingEntry; callName: string | undefined; now: number; busy: boolean; arriving: boolean; onSkip: () => void; onStart: () => void }) {
   const el = now - entry.since.toMillis();
   const late = el > CALL_WARN_MS;
   return (
@@ -332,14 +398,14 @@ function CallingBar({ entry, now, busy, arriving, onSkip, onStart }: { entry: Se
       <div className="between" style={{ fontSize: 14 }}>
         <span className="row">
           <Icon name="bell" size={16} />
-          No.{entry.number} をお呼び出し中{arriving ? '（向かっています）' : ''}
+          No.{entry.number} {callName ?? ''}さんをお呼び出し中{arriving ? '（向かっています）' : ''}
         </span>
         <span className={`timer${late ? ' warn-text' : ''}`}>{formatDuration(el)}</span>
       </div>
       <span className={`small${late ? ' warn-text' : ''}`}>{late ? '3分を過ぎました。口頭でもお呼びください。' : '3分を過ぎたら、口頭でもお呼びください。'}</span>
       <div className="row">
-        <button className="btn2" style={{ minHeight: 52 }} disabled={busy} onClick={onSkip}>
-          不在
+        <button className="btn2" style={{ minHeight: 52, whiteSpace: 'nowrap', flexShrink: 0, padding: '0 20px' }} disabled={busy} onClick={onSkip}>
+          保留
         </button>
         <button className="btn grow" disabled={busy} onClick={onStart}>
           相談を始める
@@ -373,7 +439,7 @@ function Row({
     <>
       <span className="between">
         <span className="hl">
-          No.{number} · {t?.grade ?? '学年の回答なし'}
+          No.{number} {t?.callName ?? ''} · {t?.grade ?? '学年の回答なし'}
         </span>
         {arriving && <span className="st st-done">向かっています</span>}
       </span>

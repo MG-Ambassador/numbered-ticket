@@ -28,6 +28,24 @@ function writeLastTicket(id: string | null): void {
   }
 }
 
+/** 最後に見ていた整理券の枠（ticket の到着を待たずに枠を購読するための手がかり） */
+const LAST_SLOT_KEY = 'nt.visitor.lastSlot';
+function readLastSlot(ticketId: string | null): string | null {
+  try {
+    const [tid, sid] = (localStorage.getItem(LAST_SLOT_KEY) ?? '').split('|');
+    return ticketId && tid === ticketId && sid ? sid : null;
+  } catch {
+    return null;
+  }
+}
+function writeLastSlot(ticketId: string, slotId: string): void {
+  try {
+    localStorage.setItem(LAST_SLOT_KEY, `${ticketId}|${slotId}`);
+  } catch {
+    /* プライベートブラウズなど */
+  }
+}
+
 export interface VisitorContext {
   c: typeof c;
   eid: string;
@@ -35,7 +53,10 @@ export interface VisitorContext {
   event: EventDoc;
   /** 有効な整理券（1端末1枚） */
   activeTicketId: string | null;
-  openTicket: (ticketId: string) => void;
+  /** slotId を渡すと、整理券の読み込み前から枠を購読できる */
+  openTicket: (ticketId: string, slotId?: string) => void;
+  /** 見ている整理券の枠（前回覚えたもの。なければ null） */
+  slotHint: string | null;
 }
 
 export function VisitorApp() {
@@ -57,7 +78,8 @@ export function VisitorApp() {
     }
   }, [activeTicketId, lastTicket]);
 
-  const openTicket = (ticketId: string) => {
+  const openTicket = (ticketId: string, slotId?: string) => {
+    if (slotId) writeLastSlot(ticketId, slotId);
     writeLastTicket(ticketId);
     setLastTicket(ticketId);
     navigate('/ticket');
@@ -103,7 +125,7 @@ export function VisitorApp() {
     );
   }
 
-  const ctx: VisitorContext = { c, eid, uid, event: ev, activeTicketId, openTicket };
+  const ctx: VisitorContext = { c, eid, uid, event: ev, activeTicketId, openTicket, slotHint: readLastSlot(lastTicket) };
 
   if (path === '/ticket' && lastTicket) {
     return <TicketView ctx={ctx} ticketId={lastTicket} onDone={forgetTicket} />;

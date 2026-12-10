@@ -1,10 +1,11 @@
 // Emulator に画面確認用のイベントを作る（P3）。本番には使わない。
 //
 //   npm run emulators            # 別のターミナルで
-//   node scripts/seed-emulator.mjs [--state open|scheduled] [--reset]
+//   node scripts/seed-emulator.mjs [--state open|scheduled] [--kind booth|single] [--reset]
 //
 // - 入場コード 038-4712、スタッフコード 0384-7125
-// - 学生枠 5 つ（すべて担当なし＝準備中）と教員相談の枠
+// - 既定はブース型（kind: booth）: 学生枠 5 つ（すべて担当なし＝準備中）だけ。教員コードはなし
+// - --kind single で単一型（kind: single）: 教員相談の枠だけ（学生枠なし）
 // - 開場時刻は今の1時間前、閉場時刻は今の6時間後
 // - --reset で Firestore の中身を全部消してから作る
 // - 運営アカウント admin（開発者）・owner・faculty・staff。パスワードは dev-operator-password（仮パスワードではない）
@@ -20,6 +21,11 @@ process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
 const args = process.argv.slice(2);
 const state = args.includes('--state') ? args[args.indexOf('--state') + 1] : 'open';
 if (!['open', 'scheduled'].includes(state)) throw new Error('--state は open か scheduled');
+
+const kind = args.includes('--kind') ? args[args.indexOf('--kind') + 1] : 'booth';
+if (!['booth', 'single'].includes(kind)) throw new Error('--kind は booth か single');
+const hasStudents = kind === 'booth';
+const hasFaculty = kind === 'single';
 
 const EID = 'dev';
 const ENTRY_CODE = '0384712';
@@ -51,7 +57,8 @@ const ts = Timestamp.fromMillis(now);
 const closesAt = Timestamp.fromMillis(now + 6 * 3600_000);
 
 const event = {
-  title: '画面確認用（Emulator）',
+  kind,
+  title: `画面確認用（Emulator・${hasStudents ? 'ブース型' : '単一型'}）`,
   state,
   opensAt: Timestamp.fromMillis(now - 3600_000),
   closesAt,
@@ -78,10 +85,10 @@ const preparing = (kind, queueLimit) => ({
 
 const batch = db.batch();
 batch.set(db.doc(`events/${EID}`), event);
-const slotCodes = Object.fromEntries(STUDENTS.map((_, i) => [`s${i + 1}`, SLOT_CODES[i]]));
-batch.set(db.doc(`events/${EID}/secrets/codes`), { entryCode: ENTRY_CODE, facultyCode: FACULTY_CODE, slotCodes, updatedAt: ts });
+const slotCodes = hasStudents ? Object.fromEntries(STUDENTS.map((_, i) => [`s${i + 1}`, SLOT_CODES[i]])) : {};
+batch.set(db.doc(`events/${EID}/secrets/codes`), { entryCode: ENTRY_CODE, facultyCode: hasFaculty ? FACULTY_CODE : null, slotCodes, updatedAt: ts });
 const board = {};
-STUDENTS.forEach((p, i) => {
+(hasStudents ? STUDENTS : []).forEach((p, i) => {
   const id = `s${i + 1}`;
   batch.set(db.doc(`events/${EID}/slots/${id}`), {
     kind: 'student',
@@ -96,6 +103,7 @@ STUDENTS.forEach((p, i) => {
   batch.set(db.doc(`events/${EID}/queues/${id}`), emptyQueue('student'));
   board[id] = preparing('student', 5);
 });
+if (hasFaculty) {
 batch.set(db.doc(`events/${EID}/slots/faculty`), {
   kind: 'faculty',
   order: 100,
@@ -112,6 +120,7 @@ batch.set(db.doc(`events/${EID}/slots/faculty`), {
 });
 batch.set(db.doc(`events/${EID}/queues/faculty`), emptyQueue('faculty'));
 board.faculty = preparing('faculty', 40);
+}
 batch.set(db.doc(`events/${EID}/board/public`), { slots: board, paused: false, updatedAt: ts });
 await batch.commit();
 
@@ -127,9 +136,10 @@ for (const [loginId, role, displayName] of [
   await db.doc(`operators/${loginId}`).set({ loginId, displayName, role, passwordHash, active: true, mustChange: false, version: 1, createdAt: ts, updatedAt: ts });
 }
 
-console.log(`イベント ${EID} を作りました（${state}）`);
+console.log(`イベント ${EID} を作りました（${state}・${hasStudents ? 'ブース型' : '単一型'}）`);
 console.log('  入場コード   038-4712   → http://localhost:5173/#code=0384712');
 console.log('  スタッフ                 → http://localhost:5173/staff');
-console.log('    教員（共通）     0384-7125');
-STUDENTS.forEach((p, i) => console.log(`    学生 A-${i + 1} ${p.nickname.padEnd(4, '　')} ${SLOT_CODES[i].slice(0, 4)}-${SLOT_CODES[i].slice(4)}`));
+if (hasFaculty) console.log('    教員（共通）     0384-7125');
+else console.log('    （ブース型のため教員コードはありません。単一型は --kind single）');
+(hasStudents ? STUDENTS : []).forEach((p, i) => console.log(`    学生 A-${i + 1} ${p.nickname.padEnd(4, '　')} ${SLOT_CODES[i].slice(0, 4)}-${SLOT_CODES[i].slice(4)}`));
 console.log('  管理者 運営ID admin（開発者）・owner（責任者）・faculty（教員）・staff（スタッフ） / dev-operator-password → http://localhost:5173/admin');

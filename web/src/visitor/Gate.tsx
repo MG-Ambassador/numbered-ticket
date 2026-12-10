@@ -5,7 +5,7 @@ import { FUNCTION_NAMES, formatCode, formatDuration, type EnterEventRequest, typ
 import type { Clients } from '../firebase';
 import { call, toApiError } from '../lib/api';
 import { useNow } from '../lib/hooks';
-import { Icon, Notice } from '../ui';
+import { Icon, Logo, Notice } from '../ui';
 
 /** URL の #code= を取り出して消す（履歴にも残さない） */
 function takeCodeFromHash(): string | null {
@@ -82,9 +82,8 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
 
   return (
     <main className="page" style={{ alignItems: 'center', gap: 22, paddingTop: 36 }}>
-      <div className="col" style={{ alignSelf: 'flex-start', gap: 2 }}>
-        <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: '.08em' }}>明治学院大学</span>
-        <span style={{ fontSize: 11, fontWeight: 500, letterSpacing: '.16em', color: 'var(--p-ink-soft)' }}>MEIJI GAKUIN UNIVERSITY</span>
+      <div style={{ alignSelf: 'flex-start' }}>
+        <Logo variant="lockup-3line" height={56} />
       </div>
       <div className="arch" aria-hidden="true">
         <svg width="120" height="128" viewBox="0 0 140 150" fill="none" stroke="#232121" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

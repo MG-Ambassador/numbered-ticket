@@ -249,7 +249,7 @@ function SetBooth() {
       <form className="list" onSubmit={submit}>
         <div className="field">
           <label className="label" htmlFor="s-booth">
-            ブース番号（例: F-2）
+            ブース番号（例: S-1）
           </label>
           <input id="s-booth" className="in" value={booth} maxLength={16} autoCapitalize="characters" onChange={(e) => setBooth(e.target.value)} />
         </div>

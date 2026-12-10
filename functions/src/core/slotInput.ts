@@ -1,5 +1,5 @@
 // 枠の登録内容の検証と CSV の読み込み（A-04）。URL・SNS の ID を含む入力は拒否する。
-import type { FacultyProfile, SlotRowError, StudentSlotInput } from '@nt/shared';
+import { DEFAULTS, type FacultyProfile, SlotRowError, StudentSlotInput } from '@nt/shared';
 
 export const LIMITS = {
   nickname: 20,
@@ -40,6 +40,18 @@ function text(errors: Errors, row: number, field: string, value: unknown, max: n
   return v;
 }
 
+/** 1組の目安（分）。1〜60 の整数。null・空はイベントの値（null）。undefined は「変えない」 */
+export function normalizeConsultMinutes(value: unknown, row: number, errors: Errors): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const { min, max } = DEFAULTS.slotConsultMinutes;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    errors.push({ row, field: 'consultMinutes', message: `${min}〜${max} の整数で入力してください` });
+    return null;
+  }
+  return value;
+}
+
 export const SLOT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** 学生枠1件を検証して正規化する。誤りは errors に積む */
@@ -54,8 +66,10 @@ export function normalizeStudentSlot(input: StudentSlotInput, row: number, error
   if (tags.length > LIMITS.tags) errors.push({ row, field: 'tags', message: `タグは ${LIMITS.tags} 個までです` });
   const order = Number(input.order);
   if (!Number.isInteger(order) || order < 0 || order > 999) errors.push({ row, field: 'order', message: '並び順は 0〜999 の整数です' });
+  const consultMinutes = normalizeConsultMinutes(input.consultMinutes, row, errors);
   return {
     ...(id !== undefined ? { id } : {}),
+    ...(consultMinutes !== undefined ? { consultMinutes } : {}),
     nickname,
     department,
     bio,
@@ -134,6 +148,8 @@ export function csvToSlots(csv: string): { slots: StudentSlotInput[]; errors: Er
         tags: col(r, 'tags').split(/[\s、,;；]+/).filter(Boolean),
         location: col(r, 'location'),
         order: col(r, 'order') === '' ? i : Number(col(r, 'order')),
+        // 見出しに consultminutes があるときだけ（空欄はイベントの値）。無ければ既存の値を変えない
+        ...(header.includes('consultminutes') ? { consultMinutes: col(r, 'consultminutes').trim() === '' ? null : Number(col(r, 'consultminutes')) } : {}),
       },
       i + 1,
       errors,
