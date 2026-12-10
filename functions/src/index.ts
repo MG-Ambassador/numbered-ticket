@@ -18,9 +18,15 @@ import * as staff from './core/staff.js';
 import * as visitor from './core/visitor.js';
 
 initializeApp();
-// 20 関数すべてが既定の 1 vCPU だと Cloud Run のリージョン CPU クォータ（20 vCPU）に当たるため、
-// 通常関数は 0.25 vCPU（concurrency 1）にし、負荷の高い発券・呼出（hot）だけ 1 vCPU（concurrency 80）にする。
-setGlobalOptions({ region: REGION, maxInstances: 10, cpu: 0.25, concurrency: 1 });
+// CPU の割り当て。Cloud Run のリージョン CPU クォータ（20 vCPU）に収めつつ、画面の操作を待たせないように3段に分ける。
+// - hot（発券・呼出）: 1 vCPU・concurrency 80。開催日は常駐（minInstances）
+// - fast（入場・ログイン・匿名登録・生存確認・管理画面）: 1 vCPU・concurrency 80。
+//   0.25 vCPU・concurrency 1 では、コールドスタート（モジュールの読み込み・Firestore への接続）と scrypt が約4倍遅くなり、
+//   同時に2件来るだけで別インスタンスのコールドスタートが起きて、1回の操作に数秒かかっていた
+// - それ以外: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
+// 1台ずつ動いたときの合計は 1×8 + 0.5×12 = 14 vCPU で、全関数の一括デプロイでもクォータに収まる。
+setGlobalOptions({ region: REGION, maxInstances: 10, cpu: 0.5, concurrency: 1 });
+const FAST = { cpu: 1, concurrency: 80 } as const;
 
 /** IP の HMAC の鍵（V-01）。Secret Manager に置く。Emulator では functions/.secret.local か既定値 */
 const RATE_LIMIT_SECRET = defineSecret('RATE_LIMIT_SECRET');
@@ -75,12 +81,12 @@ function callerOf(req: CallableRequest): Caller | null {
 
 type Handler<Req, Res> = (deps: Deps, caller: Caller | null, req: Req) => Promise<Res>;
 
-function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean; hot?: boolean } = {}) {
+function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean; hot?: boolean; fast?: boolean } = {}) {
   return onCall<Req, Promise<Res>>(
     {
       secrets: opts.secret ? [RATE_LIMIT_SECRET] : [],
       enforceAppCheck: ENFORCE_APP_CHECK,
-      ...(opts.hot ? { cpu: 1, concurrency: 80, minInstances: HOT_INSTANCES } : {}),
+      ...(opts.hot ? { ...FAST, minInstances: HOT_INSTANCES } : opts.fast ? FAST : {}),
     },
     (req) =>
       handler(deps(), callerOf(req), req.data),
@@ -89,18 +95,18 @@ function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean
 
 // ---- 来場者 -------------------------------------------------------------------
 
-export const enterEvent = callable(visitor.enterEvent, { secret: true });
+export const enterEvent = callable(visitor.enterEvent, { secret: true, fast: true });
 export const issueTicket = callable(visitor.issueTicket, { hot: true });
 export const cancelTicket = callable(visitor.cancelTicket);
 export const markArriving = callable(visitor.markArriving);
 
 // ---- スタッフ -----------------------------------------------------------------
 
-export const staffLogin = callable(staff.staffLogin, { secret: true });
+export const staffLogin = callable(staff.staffLogin, { secret: true, fast: true });
 export const claimSlot = callable(staff.claimSlot);
 export const setBooth = callable(staff.setBooth);
 export const releaseAssignment = callable(staff.releaseAssignment);
-export const heartbeat = callable(staff.heartbeat);
+export const heartbeat = callable(staff.heartbeat, { fast: true });
 export const callNext = callable(staff.callNext, { hot: true });
 export const startConsult = callable(staff.startConsult);
 export const completeConsult = callable(staff.completeConsult);
@@ -112,9 +118,9 @@ export const setQueueLimit = callable(staff.setQueueLimit);
 // ---- 管理者 -------------------------------------------------------------------
 
 /** A-01〜A-07。op で振り分ける（shared の AdminRequest） */
-export const adminApi = callable(admin.admin);
+export const adminApi = callable(admin.admin, { fast: true });
 /** 運営ID＋パスワードのログイン。カスタムトークンを返す（未ログインで呼べる） */
-export const operatorLogin = callable(operators.operatorLogin, { secret: true });
+export const operatorLogin = callable(operators.operatorLogin, { secret: true, fast: true });
 
 // ---- 定期処理（3.4） -----------------------------------------------------------
 
@@ -135,7 +141,7 @@ export const scheduledTick = onSchedule(
 // ---- 認証 ---------------------------------------------------------------------
 
 /** 新規登録は匿名のみ（設計書 4章）。それ以外の新規登録は拒否する */
-export const beforeCreate = beforeUserCreated((event) => {
+export const beforeCreate = beforeUserCreated(FAST, (event) => {
   if (!isAnonymousSignUp(event.data)) {
     throw new HttpsError('permission-denied', 'sign-up is not allowed');
   }
