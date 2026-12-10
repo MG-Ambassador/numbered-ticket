@@ -212,7 +212,7 @@ export function Today({
       key: 'faculty-nobody',
       urgent: false,
       title: '教員相談に担当がいません',
-      detail: '教員スタッフがコードでログインし、ブース番号（S-1 など）を入れると受付が始まります。教員ブースは各教員の端末で操作します。',
+      detail: '教員スタッフがコードでログインしてブース番号（S-1 など）を入れるか、「ブースの操作」で教員ブースを本部の PC で運用すると受付が始まります。',
       ack: faculty[0]!.waiting.length > 0 ? { text: `待ち ${faculty[0]!.waiting.length}組` } : undefined,
     });
   }
@@ -347,7 +347,7 @@ export function Today({
             {faculty.length > 0 && (
               <>
                 <h3 className="tm sec-h">教員相談（全学で1つの列）</h3>
-                <div className="lm soft" style={{ marginBottom: 8 }}>各教員の端末で操作します。ここでは状態の表示だけです。</div>
+                <div className="lm soft" style={{ marginBottom: 8 }}>各教員の端末か、本部の PC（「PC」の印のブース）で操作します。PC のブースは「ブースの操作」から呼出〜終了まで操作できます。</div>
                 <div className="ppl" aria-label={`教員相談の待ち ${faculty[0]!.waiting.length}組`}>
                   <Marks waiting={faculty[0]!.waiting.length} held={faculty[0]!.queue?.skipped.length ?? 0} />
                 </div>
@@ -519,7 +519,7 @@ function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: 
       )}
       <div className="lm soft">{OPERATOR_LABELS[x.operator]}</div>
       <div className="r lm soft">
-        <span>{x.kind === 'student' ? `待ち ${waiting}組` : '各教員の端末で操作'}</span>
+        <span>{x.kind === 'student' || x.operator === 'pc' ? `待ち ${waiting}組` : '各教員の端末で操作'}</span>
         <span className="sp" />
         <span>{who}</span>
       </div>

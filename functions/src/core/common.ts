@@ -5,6 +5,15 @@ import { fail } from './errors.js';
 
 export const SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const TICKET_ID = /^[A-Za-z0-9]{1,64}$/;
+/** 教員のブース番号（例: S-1） */
+export const BOOTH = /^[0-9A-Za-z-]{1,16}$/;
+/** PC で運用する教員ブースの数の上限 */
+export const MAX_ADMIN_BOOTHS = 30;
+
+/** 教員枠の adminBooths（既存のドキュメントに無い場合は []） */
+export function adminBoothsOf(slot: { kind: string; adminBooths?: string[] }): string[] {
+  return slot.kind === 'faculty' ? (slot.adminBooths ?? []) : [];
+}
 
 /** TTL（expireAt）。閉場＋TTL_AFTER_CLOSE_HOURS */
 export function expireAtFor(event: EventDoc): Timestamp {

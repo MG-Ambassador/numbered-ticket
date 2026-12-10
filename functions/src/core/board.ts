@@ -1,14 +1,16 @@
 // board/public の計算（V-02・V-04）。queues を書き換えるトランザクションの中で、その枠の分だけ書き直す。
 import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { paths, type BoardSlot, type EventDoc, type QueueDoc, type SlotDoc } from '@nt/shared';
+import { adminBoothsOf } from './common.js';
 
 /**
  * 稼働ブースの数。学生枠は adminManaged（管理者が PC から運用）なら占有者がいなくても 1。
- * 既存のドキュメントに adminManaged が無い場合は false 扱い
+ * 既存のドキュメントに adminManaged が無い場合は false 扱い。
+ * 教員枠は教員スタッフのブース＋本部の PC で運用するブース（adminBooths。番号は重ならないよう関数側で防ぐ）
  */
 export function activeBoothCount(slot: SlotDoc, queue: QueueDoc): number {
   if (slot.kind === 'student' && slot.adminManaged === true) return 1;
-  return queue.booths.length;
+  return queue.booths.length + adminBoothsOf(slot).length;
 }
 
 export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc): BoardSlot {

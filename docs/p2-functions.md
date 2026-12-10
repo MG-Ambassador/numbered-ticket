@@ -99,7 +99,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `viewCodes` / `reissueCode`（A-03） | どちらも auditLog に残す。再発行しても、入場済み・ログイン済みの端末はそのまま使える |
 | `importSlots` / `upsertSlot` / `updateFacultyProfile` / `deleteSlot`（A-04） | 下の「枠の登録」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
-| `queueAction`（`queue.operate`） | 管理者が PC から学生枠の列を操作する。下の「管理者の列操作」 |
+| `queueAction`（`queue.operate`） | 管理者が PC から列（学生枠・PC で運用する教員ブース）を操作する。下の「管理者の列操作」 |
 | `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
 
 **コード（A-03）**: `crypto.randomInt` で作り、推測されやすいもの（数字が3種類以下、同じ数字が4連続、1ずつ増減する並び、4桁以下の繰り返し、8桁の日付）は作り直す。スタッフコードは教員共通の1つ（`facultyCode`）と学生枠ごとの1つずつ（`slotCodes`）。学生枠のコードは枠の登録で作り、枠の削除で消す。再発行は入場・教員・枠ごとにできる。どのコードも先頭4桁が重ならないようにする。ポスターの QR は `entryUrl(origin, code)`（`<公開URL>/#code=<入場コード>`）。
@@ -118,13 +118,13 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 - 全体の一時停止: board を全枠作り直す。列ごとの停止の設定は残る
 - 強制解除: 学生の占有・教員のブースを外す。対応中の整理券は列に残し `staffUid` を null にして、次にその列を担当したスタッフが引き継げるようにした（壊れた端末の対応中が宙に浮かないように）
 
-**管理者の列操作（`queueAction`、2026-12）**: `{ op: 'queueAction', eid, slotId, action: 'call' | 'start' | 'complete' | 'hold' | 'return', ticketId? }`。`call` 以外は `ticketId` 必須。対象は学生枠のみ（教員枠は `invalidInput`）。イベントの状態は `call` が `open` のみ、ほかは `scheduled` / `open`。
+**管理者の列操作（`queueAction`、2026-12）**: `{ op: 'queueAction', eid, slotId, action: 'call' | 'start' | 'complete' | 'hold' | 'return', ticketId? }`。`call` 以外は `ticketId` 必須。対象は学生枠と、教員枠の PC で運用するブース（`adminBooths`）。教員枠は `booth` も必須（`return` を除く。無ければ `invalidInput`、`adminBooths` に無ければ `notAssigned`）で、呼出はそのブースに1組まで（`busy`）、開始・完了・保留はそのブースの対応中だけ（ほかは `invalidState`）。auditLog の detail に `booth` が入る。イベントの状態は `call` が `open` のみ、ほかは `scheduled` / `open`。
 
 - 権限は `queue.operate`（開発者・責任者・教員・アンバサダー。運営スタッフのロールは不可）
 - 管理者が呼ぶと `ServingEntry.staffUid` と整理券の `staffUid` は null、`booth` は枠の位置。占有中の相談員端末は、その整理券を自分の担当として開始・完了・保留できる（相談員端末は自分か null の整理券だけ、管理者は列全体）
 - 完了では `recentDurations` の更新・`visitor.activeTicketId` のクリアを相談員の操作と同じに行う
 - 操作のたびに `auditLog` の `queue.adminAction`（`detail: { action, number }`。個人情報なし）を記録する
-- `updateSlotSettings` で `consultMinutes`（1〜60 の整数か null）と `adminManaged`（学生枠のみ）も変えられる。`upsertSlot` と CSV（任意の `consultMinutes` 列）でも `consultMinutes` を受ける
+- `updateSlotSettings` で `consultMinutes`（1〜60 の整数か null）と `adminManaged`（学生枠のみ）、`adminBooths`（教員枠のみ。英数字とハイフン16字まで・重複なし・30件まで。教員スタッフが使っている番号は `boothTaken`、本部が呼んだ方の対応が残っているブースを外すと `busy`）も変えられる。教員スタッフの `setBooth` は `adminBooths` の番号に対して `boothTaken`。`upsertSlot` と CSV（任意の `consultMinutes` 列）でも `consultMinutes` を受ける
 
 **運営アカウント**（2026-11-27 から。明学の質問箱 `meigaku-question-box` の運営ID＋パスワード方式と同じ体系）:
 

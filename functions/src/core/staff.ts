@@ -23,7 +23,7 @@ import {
   type TicketRequest,
 } from '@nt/shared';
 import { writeBoardSlot } from './board.js';
-import { SLOT_ID, expireAtFor, getOrFail, normalizeCode, ticketIdOf, runTx } from './common.js';
+import { BOOTH, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
 import { findActiveEvent } from './event.js';
@@ -41,7 +41,6 @@ import {
 } from './queueOps.js';
 import { sameCode } from './visitor.js';
 
-const BOOTH = /^[0-9A-Za-z-]{1,16}$/;
 
 type StaffCaller = Caller & { eid: string; role: StaffRole };
 
@@ -179,6 +178,8 @@ export async function setBooth(deps: Deps, caller: Caller | null, req: SetBoothR
     const l = await loadSlot(tx, db, me.eid, FACULTY_SLOT_ID);
     requireStaffEvent(l.event);
     if (l.queue.booths.some((b) => b.booth === booth && b.staffUid !== me.uid)) fail('failed-precondition', 'boothTaken');
+    // 本部の PC で運用しているブース番号は使えない
+    if (adminBoothsOf(l.slot).includes(booth)) fail('failed-precondition', 'boothTaken');
     if (l.queue.serving.some((s) => s.staffUid === me.uid)) fail('failed-precondition', 'busy');
     if (staff.booth === booth) return;
 

@@ -154,6 +154,11 @@ export interface FacultySlotDoc extends SlotBase {
   profile: FacultyProfile;
   location: null;
   occupant: null;
+  /**
+   * 本部の PC から運用する教員ブースの番号（例: ["S-1", "S-2"]）。教員スタッフの端末が無くても、
+   * このブースの分だけ列を受け持ち、管理者が呼出〜終了まで操作する。ドキュメントに無い場合は [] 扱い
+   */
+  adminBooths?: string[];
 }
 
 export type SlotDoc = StudentSlotDoc | FacultySlotDoc;

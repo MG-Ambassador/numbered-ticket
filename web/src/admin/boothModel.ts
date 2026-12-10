@@ -1,5 +1,6 @@
 // ブースの見せ方を1か所にまとめる（ダッシュボード・ブースの操作・記録で同じ名前・同じ状態にするため）。
-// 学生ブース = 枠1つ。教員ブース = 教員相談の列（全学で1つ）にログインしている教員スタッフのブース番号ごと。
+// 学生ブース = 枠1つ。教員ブース = 教員相談の列（全学で1つ）を受け持つブース番号ごと
+// （ログインしている教員スタッフのブースと、本部の PC で運用するブース adminBooths）。
 import { FACULTY_SLOT_ID, type QueueDoc, type QueueEntry, type ServingEntry, type SkippedEntry, type SlotDoc, type StudentSlotDoc, type TicketDoc } from '@nt/shared';
 
 export type Student = StudentSlotDoc & { id: string };
@@ -31,8 +32,10 @@ export interface BoothView {
   consultMin: number;
   slot: SlotDoc & { id: string };
   queue: QueueDoc | null;
-  /** 教員ブース: 担当の端末（スタッフの uid） */
+  /** 教員ブース: 担当の端末（スタッフの uid）。PC で運用するブースには無い */
   deviceUid?: string;
+  /** 教員ブース: ブース番号（ブースが無い「未ログイン」の1件は null） */
+  booth?: string | null;
 }
 
 export const isStudentView = (b: BoothView): b is BoothView & { slot: Student } => b.kind === 'student';
@@ -65,13 +68,17 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
       });
       continue;
     }
-    // 教員相談: ログインしているブースごと。ひとりもいなければ「未ログイン」の1件
-    const booths = [...(q?.booths ?? [])].sort((a, b) => byBooth(a.booth ?? '', b.booth ?? ''));
+    // 教員相談: 教員スタッフのブースと PC で運用するブースごと。どちらも無ければ「未ログイン」の1件
+    const booths: { booth: string | null; staffUid?: string }[] = [
+      ...(q?.booths ?? []).map((b) => ({ booth: b.booth, staffUid: b.staffUid })),
+      ...(s.adminBooths ?? []).map((b) => ({ booth: b })),
+    ].sort((a, b) => byBooth(a.booth ?? '', b.booth ?? ''));
     if (booths.length === 0) {
-      out.push({ key: `${FACULTY_SLOT_ID}:`, kind: 'faculty', slotId: s.id, no: '—', name: '教員相談', operator: 'none', state: 'none', serving: null, waiting: q?.waiting ?? [], held: [], consultMin, slot: s, queue: q });
+      out.push({ key: `${FACULTY_SLOT_ID}:`, kind: 'faculty', slotId: s.id, no: '—', name: '教員相談', operator: 'none', state: 'none', serving: null, waiting: q?.waiting ?? [], held: [], consultMin, slot: s, queue: q, booth: null });
       continue;
     }
     for (const b of booths) {
+      const pc = b.staffUid === undefined;
       const serving = q?.serving.find((e) => e.booth === b.booth) ?? null;
       out.push({
         key: `${FACULTY_SLOT_ID}:${b.booth ?? ''}`,
@@ -79,7 +86,7 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
         slotId: s.id,
         no: b.booth ?? '?',
         name: '教員相談',
-        operator: 'staff',
+        operator: pc ? 'pc' : 'staff',
         state: serving ? (serving.state === 'calling' ? 'calling' : 'talk') : 'idle',
         serving,
         waiting: q?.waiting ?? [],
@@ -87,7 +94,8 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
         consultMin,
         slot: s,
         queue: q,
-        deviceUid: b.staffUid,
+        ...(pc ? {} : { deviceUid: b.staffUid }),
+        booth: b.booth,
       });
     }
   }
@@ -98,7 +106,10 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
 export function estimateWaitMinutes(b: BoothView): number {
   const n = b.waiting.length;
   if (n === 0) return 0;
-  if (b.kind === 'faculty') return Math.ceil(n / Math.max(1, b.queue?.booths.length ?? 1)) * b.consultMin;
+  if (b.kind === 'faculty') {
+    const active = (b.queue?.booths.length ?? 0) + (b.slot.kind === 'faculty' ? (b.slot.adminBooths?.length ?? 0) : 0);
+    return Math.ceil(n / Math.max(1, active)) * b.consultMin;
+  }
   return n * b.consultMin;
 }
 
