@@ -1,0 +1,127 @@
+/* スタッフの列の操作（Queue.tsx）。Shirokane の色（紙・墨・菜の花）と Zen Kaku Gothic New。
+   段階で画面全体の色が変わる: 呼ぶ＝紙、迎える＝菜の花の黄（--p-light）、相談中＝墨に反転。
+   狭い画面（スマートフォン）は1列、960px 以上（ブースの PC）は右に列とメモを出す。 */
+.stf {
+  --s-bg: var(--p-paper); --s-fg: var(--p-ink); --s-soft: var(--p-ink-soft); --s-line: rgba(35, 33, 33, 0.16);
+  --s-go-bg: var(--p-ink); --s-go-fg: var(--p-raised); --s-memo: var(--p-sunk);
+  --spring: linear(0, .075, .249, .458, .659, .827, .952, 1.034, 1.078, 1.094, 1.091, 1.076, 1.056, 1.037, 1.02, 1.007, .998, .993, .991, .991, .992, .994, .996, .998, 1);
+  --calm: linear(0, .058, .18, .321, .455, .573, .671, .75, .812, .86, .897, .924, .945, .96, .971, .979, .985, .989, .992, .994, .996, .997, .998, .999, 1);
+  font-family: "Zen Kaku Gothic New", var(--font);
+  min-height: 100dvh; display: flex; background: var(--p-raised); color: var(--p-ink);
+}
+.stf.ph-calling { --s-bg: var(--p-light); --s-soft: #4a4637; --s-memo: rgba(253, 252, 249, 0.72); }
+.stf.ph-serving { --s-bg: var(--p-ink); --s-fg: var(--p-raised); --s-soft: var(--p-on-ink-soft); --s-line: rgba(253, 252, 249, 0.25); --s-go-bg: var(--p-light); --s-go-fg: var(--p-ink); --s-memo: rgba(253, 252, 249, 0.1); }
+.stf button { font-family: inherit; }
+.stf :focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+
+.stf-stage { position: relative; flex: 1; min-width: 0; min-height: 100dvh; display: flex; flex-direction: column; background: var(--s-bg); color: var(--s-fg); transition: background-color 340ms var(--calm), color 340ms var(--calm); }
+.stf.over .stf-stage { animation: stf-pulse 2.4s ease-in-out infinite; }
+@keyframes stf-pulse { 50% { background-color: var(--p-ink-hover); } }
+
+.stf-head { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 8px 8px 16px; padding-top: max(8px, env(safe-area-inset-top, 0px)); }
+.stf-title { font-size: 16px; line-height: 24px; font-weight: 700; }
+.stf-status { font-size: 12px; line-height: 16px; color: var(--s-soft); }
+.stf-icon { width: 48px; height: 48px; flex: none; border: 0; border-radius: 999px; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+.stf-steps { list-style: none; margin: 0; padding: 0 16px; display: flex; gap: 4px; }
+.stf-steps li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--s-soft); }
+.stf-steps li i { width: 100%; height: 4px; border-radius: 999px; background: var(--s-line); }
+.stf-steps li.on i { background: var(--s-fg); }
+.stf.ph-serving .stf-steps li.on i { background: var(--p-light); }
+.stf-steps li.cur { color: var(--s-fg); font-weight: 700; }
+.stf-error { padding: 8px 16px 0; color: var(--p-ink); }
+
+.stf-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 24px; text-align: center; }
+.stf-eyebrow { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--s-soft); }
+.stf.ph-serving .stf-eyebrow { color: var(--p-light); }
+.stf.ph-calling .stf-eyebrow { color: var(--p-ink); }
+.stf-big { font-size: 57px; line-height: 64px; font-weight: 500; letter-spacing: 0; }
+.stf-name { font-size: 22px; line-height: 28px; font-weight: 500; }
+.stf-sub1 { font-size: 16px; line-height: 24px; }
+.stf-sub2 { font-size: 14px; line-height: 20px; color: var(--s-soft); }
+.stf-memo { margin-top: 16px; width: 100%; max-width: 560px; padding: 16px; border-radius: 16px; text-align: left; background: var(--s-memo); }
+.stf-memo-h { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--s-soft); }
+.stf-memo p { margin: 4px 0 0; font-size: 14px; line-height: 24px; }
+.stf-memo p.soft { margin: 0; color: var(--s-soft); }
+.stf-warn { margin-top: 8px; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; background: var(--p-warning-wash); color: var(--p-warning); font-size: 14px; font-weight: 700; }
+.stf-warn.strong { background: var(--p-light); color: var(--p-ink); }
+
+.stf-seal { width: 120px; height: 120px; border-radius: 999px; border: 3px solid var(--p-ink); display: flex; align-items: center; justify-content: center; transform: rotate(-8deg); font-size: 28px; font-weight: 700; letter-spacing: 0.2em; animation: stf-seal 420ms cubic-bezier(.2, .7, .2, 1); }
+@keyframes stf-seal { from { transform: scale(1.6) rotate(0); opacity: 0; } to { transform: rotate(-8deg); opacity: 1; } }
+.stf-done-t { margin: 16px 0 0; font-size: 24px; line-height: 32px; font-weight: 500; }
+.stf-done-p { margin: 0; max-width: 420px; font-size: 14px; line-height: 24px; color: var(--s-soft); }
+
+.stf-foot { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 16px; padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
+.stf-holdp > span:last-child { white-space: nowrap; }
+.stf-holdp { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--p-warning-wash); color: var(--p-warning); font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; }
+.stf-go { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 96px; border: 0; border-radius: 999px; background: var(--s-go-bg); color: var(--s-go-fg); font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: 0.04em; cursor: pointer; transition: border-radius 360ms var(--spring), transform 360ms var(--spring); }
+.stf-go:active { border-radius: 16px; transform: scale(0.97); }
+.stf-go:disabled { opacity: 0.45; cursor: not-allowed; transform: none; border-radius: 999px; }
+.stf-go kbd { display: none; font: inherit; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 4px; border: 1px solid currentColor; opacity: 0.7; }
+.stf-go.md { min-height: 64px; font-size: 16px; background: var(--p-ink); color: var(--p-raised); }
+.stf-go.md.outline { min-height: 56px; background: transparent; color: var(--p-ink); box-shadow: inset 0 0 0 1px var(--p-rule-strong); }
+.stf-foot-row { display: flex; justify-content: space-between; align-items: center; min-height: 48px; }
+.stf-q { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.stf-q:disabled { opacity: 0.45; cursor: not-allowed; }
+.stf-u { text-decoration: underline; text-underline-offset: 4px; margin-left: auto; }
+
+/* 完了・保留の取り消し。帯の外を押すと待たずに確定する（.stf-skip が帯以外を覆う） */
+.stf-undo { position: relative; z-index: 3; overflow: hidden; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 8px 0 20px; border-radius: 16px; background: var(--p-ink); color: var(--p-raised); font-size: 14px; }
+.stf.ph-serving .stf-undo { box-shadow: inset 0 0 0 1px rgba(253, 252, 249, 0.3); }
+.stf-undo button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--p-light); font-size: 14px; font-weight: 700; cursor: pointer; }
+.stf-undo i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--p-light); transition: width 500ms linear; }
+.stf-skip { position: absolute; inset: 0; z-index: 2; border: 0; background: transparent; cursor: pointer; }
+
+.stf-aside { display: none; }
+.stf-h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 700; }
+.stf-count { font-size: 24px; font-weight: 500; color: var(--p-ink); }
+.stf-list { display: flex; flex-direction: column; }
+.stf-holdrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 4px 0; border-radius: 16px; background: var(--p-warning-wash); }
+.stf-holdmeta { font-size: 12px; line-height: 16px; color: var(--p-warning); font-weight: 700; }
+.stf-pillbtn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--p-ink); color: var(--p-raised); font-size: 14px; font-weight: 700; cursor: pointer; flex: none; }
+.stf-pillbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.stf-qrow { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--p-rule); font-size: 15px; }
+.stf-qno { width: 64px; flex: none; font-weight: 700; }
+.stf-qsub { font-size: 12px; line-height: 18px; color: var(--p-ink-soft); }
+.stf-booths { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+.stf-booth { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; border-radius: 12px; background: var(--p-sunk); color: var(--p-ink-soft); font-size: 11px; }
+.stf-booth b { font-size: 14px; }
+.stf-booth.b-calling { background: var(--p-light); color: var(--p-ink); }
+.stf-booth.b-serving { background: var(--p-ink); color: var(--p-raised); }
+.stf-leave { min-height: 48px; border: 0; background: transparent; color: var(--p-danger); font-size: 14px; font-weight: 700; text-align: left; padding: 0; cursor: pointer; }
+.stf-leave:disabled { color: var(--p-ink-faint); cursor: not-allowed; }
+
+.stf-scrim { position: fixed; inset: 0; z-index: 20; background: var(--p-scrim); }
+.stf-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; max-height: 82dvh; overflow: auto; display: flex; flex-direction: column; gap: 8px; background: var(--p-raised); color: var(--p-ink); border-radius: 28px 28px 0 0; padding: 8px 16px 24px; padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)); box-shadow: 0 24px 48px -20px rgba(36, 33, 28, 0.32); animation: stf-up 440ms var(--calm); }
+@keyframes stf-up { from { transform: translateY(100%); } }
+.stf-grab { width: 32px; height: 4px; border-radius: 999px; background: var(--p-rule-strong); margin: 8px auto 8px; }
+.stf-sheet-t { margin: 0; font-size: 22px; line-height: 30px; font-weight: 500; }
+.stf-ret-eb { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--p-warning); }
+.stf-set { display: flex; align-items: center; gap: 12px; padding: 16px 0; border-top: 1px solid var(--p-rule); font-size: 15px; }
+.stf-limit { width: 48px; text-align: center; font-size: 22px; font-weight: 500; }
+
+@media (min-width: 960px) {
+  .stf-phone-only { display: none; }
+  .stf-aside { display: flex; flex-direction: column; gap: 16px; width: 400px; flex: none; max-height: 100dvh; position: sticky; top: 0; overflow: auto; padding: 24px; background: var(--p-raised); border-left: 1px solid var(--p-rule); }
+  .stf-aside .stf-leave { margin-top: auto; }
+  .stf-head { padding: 24px 24px 8px 32px; }
+  .stf-title { font-size: 22px; line-height: 28px; font-weight: 500; }
+  .stf-steps { padding: 0 32px; }
+  .stf-big { font-size: 96px; line-height: 104px; }
+  .stf-name { font-size: 28px; line-height: 36px; }
+  .stf-sub2, .stf-sub1 { font-size: 16px; line-height: 24px; }
+  .stf-foot { align-items: center; padding: 0 32px 32px; }
+  .stf-go { width: auto; min-width: 420px; padding: 0 48px; }
+  .stf-go.md { width: 100%; min-width: 0; }
+  .stf-go kbd { display: inline-block; }
+  .stf-holdp, .stf-undo { width: auto; min-width: 420px; }
+  .stf-foot-row { justify-content: center; }
+  .stf-u { margin-left: 0; }
+  .stf-sheet.center { left: 50%; top: 50%; right: auto; bottom: auto; transform: translate(-50%, -50%); width: 480px; border-radius: 28px; padding: 24px; animation: none; }
+  .stf-sheet.center .stf-grab { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stf *, .stf { animation: none !important; transition-property: background-color, color, opacity !important; }
+  .stf-go:active { transform: none; }
+}

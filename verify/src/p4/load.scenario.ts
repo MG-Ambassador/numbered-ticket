@@ -289,7 +289,7 @@ async function startStaff(kind: 'student' | 'faculty', index: number, isFinished
         if (Math.random() < CFG.skipShare) {
           await c.call(FUNCTION_NAMES.skipTicket, req);
           await sleep(1000);
-          await c.call(FUNCTION_NAMES.returnTicket, req); // 戻ってきた（列の先頭へ）
+          await c.call(FUNCTION_NAMES.returnTicket, req); // 戻ってきた（番号順の位置へ）
           continue;
         }
         await c.call(FUNCTION_NAMES.startConsult, req);

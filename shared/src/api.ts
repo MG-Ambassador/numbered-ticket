@@ -141,7 +141,7 @@ export type AdminRequest =
   /** reset: 仮パスワードを再発行 / disable: 利用停止 / enable: 利用再開。いずれも対象者のログインを無効にする */
   | { op: 'operatorAction'; loginId: string; action: 'reset' | 'disable' | 'enable' }
   | { op: 'setOperatorRole'; loginId: string; role: OperatorRole }
-  /** 運営ID・表示名の変更。自分自身は責任者以上、他人は manageableRoles の範囲。ID を変えると対象者のログインは全部無効（再ログイン） */
+  /** 運営ID・表示名の変更。自分自身は運営責任者以上、他人は manageableRoles の範囲。ID を変えると対象者のログインは全部無効（再ログイン） */
   | { op: 'updateOperator'; loginId: string; newLoginId?: string; displayName?: string }
   /** A-02 */
   | { op: 'createEvent'; settings: EventSettings }
@@ -149,6 +149,8 @@ export type AdminRequest =
   | { op: 'updateEvent'; eid: string; settings: Partial<Omit<EventSettings, 'kind'>> }
   /** Room 一覧のフォルダに入れる（null・空文字で未分類へ）。閉場・削除済みのイベントも動かせる */
   | { op: 'setEventFolder'; eid: string; folder: string | null }
+  /** ごみ箱（削除済み＝purged のイベント）を空にする。統計も含めて完全に消える */
+  | { op: 'emptyTrash' }
   /** A-03: 表示と再発行は auditLog に残す */
   | { op: 'viewCodes'; eid: string }
   /** slot は slotId の学生枠のコードだけを作り直す */
@@ -221,6 +223,10 @@ export interface UpdateOperatorResponse {
   idChanged: boolean;
 }
 
+export interface EmptyTrashResponse {
+  /** 完全に削除したイベントの数 */
+  deleted: number;
+}
 export interface CreateEventResponse {
   eid: string;
 }

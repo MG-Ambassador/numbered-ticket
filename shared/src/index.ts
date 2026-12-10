@@ -52,7 +52,7 @@ export const CANCELABLE_TICKET_STATES = ['waiting', 'calling', 'skipped'] as con
 
 /**
  * 整理券の状態遷移（関数はこれ以外の遷移を拒否する）。
- * skipped → waiting は復帰（列の先頭へ）。
+ * skipped → waiting は復帰（待ち列の番号順の位置へ）。
  */
 export const TICKET_TRANSITIONS: Readonly<Record<TicketState, readonly TicketState[]>> = {
   waiting: ['calling', 'canceled', 'expired'],

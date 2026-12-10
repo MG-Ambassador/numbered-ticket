@@ -1,12 +1,21 @@
-// アカウント管理（accounts.manage: 開発者・責任者）。明学の質問箱の「担当者管理」と同じ操作:
+// アカウント管理（accounts.manage: システム管理者・運営責任者）。明学の質問箱の「担当者管理」と同じ操作:
 // 作成（仮パスワードは一度だけ表示）・再発行・利用停止・再開・ロール変更
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { OPERATOR_ROLES, ROLE_LABELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary, type UpdateOperatorResponse } from '@nt/shared';
+import { OPERATOR_ROLES, ROLE_LABELS, ROLE_LEVELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary, type UpdateOperatorResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Loading, Notice } from '../ui';
 import { Card } from './Card';
 import { useConfirm } from './Confirm';
+import { AIcon } from './AIcon';
 import type { AdminSession } from './session';
+import { usePhone } from './usePhone';
+
+/** ロールの説明（強い順）。できることはサーバーの roles.ts が正本 */
+const ROLE_CARDS: { role: OperatorRole; can: string }[] = [
+  { role: 'developer', can: 'すべての操作と、全員のアカウント管理。' },
+  { role: 'owner', can: '担当者のできることに加えて、ごみ箱を空にする・担当者のアカウント管理。' },
+  { role: 'member', can: 'ファイルの作成と設定、ブース・コード、開場と閉場、本部 PC での列の操作。' },
+];
 
 /** 自分の ID を変えたとき、ログイン画面に案内と新しい ID を引き継ぐ（sessionStorage） */
 export const RELOGIN_KEY = 'adm-relogin-id';
@@ -19,6 +28,11 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
   /** 自分の ID を変えた。メッセージを出してからログアウトする */
   const { confirm, element } = useConfirm();
   const allowed = manageableRoles(session.identity.role);
+  const phone = usePhone();
+  /** スマホ: 行を押すと開く操作のシート（運営ID） */
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  /** スマホ: 「アカウントを追加」のシート */
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -104,8 +118,18 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
     <Card title="運営アカウント" aside={list ? `${list.length}件` : undefined} bodyless>
       <div className="stack-y" style={{ padding: 24 }}>
       <p className="small p">
-        運営ID＋パスワードでログインするアカウントです。ロールごとの権限: 開発者・責任者はすべて、教員・アンバサダーはアカウント管理以外、スタッフは当日の確認と受付の切り替えだけです。
+        運営ID＋パスワードでログインするアカウントです。ロールは3段階で、数字が大きいほど強い権限です。学生スタッフ・教員スタッフはスタッフコードで入る別の画面を使い、管理画面には入りません。
       </p>
+      <div className="roles">
+        {ROLE_CARDS.map((r) => (
+          <div key={r.role} className={`rcard${r.role === session.identity.role ? ' mine' : ''}`}>
+            <span className="ls soft">LEVEL {ROLE_LEVELS[r.role]}</span>
+            <span className="tm">{ROLE_LABELS[r.role]}</span>
+            <span className="bm">{r.can}</span>
+            {r.role === session.identity.role && <span className="lm">あなたのロール</span>}
+          </div>
+        ))}
+      </div>
       {error && (
         <Notice kind="danger" icon="alert" onClose={() => setError(null)}>
           {error}
@@ -123,7 +147,36 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
 
       {list === null && !error && <Loading />}
       </div>
-      {list && (
+      {list && phone && (
+        <ul className="olist">
+          {list.map((o) => {
+            const mine = o.loginId === session.identity.loginId;
+            const manageable = !mine && allowed.includes(o.role);
+            const open = manageable || mine;
+            return (
+              <li key={o.loginId}>
+                <button className="orow" disabled={!open} onClick={() => setSheetId(o.loginId)} aria-label={`${o.displayName}（${o.loginId}）${open ? 'の操作' : ''}`}>
+                  <span className="av" aria-hidden="true">
+                    {o.displayName.charAt(0)}
+                  </span>
+                  <span className="otx">
+                    <span className="ll">
+                      {o.displayName}
+                      {mine && '（自分）'}
+                    </span>
+                    <span className="lm soft">
+                      {o.loginId}・{ROLE_LABELS[o.role]}
+                    </span>
+                  </span>
+                  <span className={`tag ${o.active ? (o.mustChange ? 'change' : 'ok') : ''}`}>{o.active ? (o.mustChange ? '仮パスワード' : '有効') : '停止中'}</span>
+                  {open && <AIcon name="chev" />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list && !phone && (
         <div className="scroll">
           <table>
             <thead>
@@ -198,15 +251,107 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
       )}
 
     </Card>
-      <CreateForm
+      {phone && sheetId && list && (() => {
+        const o = list.find((x) => x.loginId === sheetId);
+        if (!o) return null;
+        const mine = o.loginId === session.identity.loginId;
+        const manageable = !mine && allowed.includes(o.role);
+        const close = () => setSheetId(null);
+        return (
+          <div className="scrim bottom" onClick={(e) => e.target === e.currentTarget && close()}>
+            <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="op-act-title">
+              <div className="grip" />
+              <div className="row" style={{ gap: 12 }}>
+                <span className="av" aria-hidden="true">
+                  {o.displayName.charAt(0)}
+                </span>
+                <span className="col">
+                  <span className="tm" id="op-act-title">
+                    {o.displayName}
+                    {mine && '（自分）'}
+                  </span>
+                  <span className="lm soft">{o.loginId}</span>
+                </span>
+              </div>
+              {manageable && (
+                <fieldset className="ropts">
+                  <legend className="lm soft">ロール</legend>
+                  {OPERATOR_ROLES.filter((r) => allowed.includes(r) || r === o.role).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className="ropt"
+                      aria-pressed={o.role === r}
+                      disabled={!allowed.includes(r)}
+                      onClick={() => {
+                        close();
+                        changeRole(o, r);
+                      }}
+                    >
+                      <span className="tag">LV {ROLE_LEVELS[r]}</span>
+                      <span className="ll">{ROLE_LABELS[r]}</span>
+                    </button>
+                  ))}
+                </fieldset>
+              )}
+              <div className="sheet-acts">
+                <button
+                  className="btn tonal"
+                  onClick={() => {
+                    close();
+                    setEditing(o);
+                  }}
+                >
+                  <AIcon name="pen" />
+                  ID と名前を変える
+                </button>
+                {manageable && (
+                  <>
+                    <button
+                      className="btn tonal"
+                      onClick={() => {
+                        close();
+                        action(o, 'reset');
+                      }}
+                    >
+                      仮パスワードを再発行
+                    </button>
+                    <button
+                      className={o.active ? 'btn2 danger' : 'btn out'}
+                      onClick={() => {
+                        close();
+                        action(o, o.active ? 'disable' : 'enable');
+                      }}
+                    >
+                      {o.active ? '利用を停止する' : '利用を再開する'}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {phone && !adding && (
+        <button className="pfab" onClick={() => setAdding(true)}>
+          <AIcon name="plus" />
+          アカウントを追加
+        </button>
+      )}
+      {(!phone || adding) && <CreateForm
+        sheet={phone}
+        onClose={() => setAdding(false)}
         session={session}
         allowed={allowed}
         onCreate={async (loginId, displayName, role) => {
           const res = await act(() => session.api<CreateOperatorResponse>({ op: 'createOperator', loginId, displayName, role }));
-          if (res) setIssued({ title: 'アカウントを作成しました', loginId: res.loginId, password: res.temporaryPassword });
+          if (res) {
+            setIssued({ title: 'アカウントを作成しました', loginId: res.loginId, password: res.temporaryPassword });
+            setAdding(false);
+          }
           return res !== null;
         }}
-      />
+      />}
     </>
   );
 }
@@ -271,10 +416,22 @@ function EditSheet({ o, mine, onSave, onClose }: { o: OperatorSummary; mine: boo
   );
 }
 
-function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: OperatorRole[]; onCreate: (loginId: string, displayName: string, role: OperatorRole) => Promise<boolean> }) {
+function CreateForm({
+  allowed,
+  onCreate,
+  sheet = false,
+  onClose,
+}: {
+  session: AdminSession;
+  allowed: OperatorRole[];
+  onCreate: (loginId: string, displayName: string, role: OperatorRole) => Promise<boolean>;
+  /** スマホでは下から出るシートにする */
+  sheet?: boolean;
+  onClose?: () => void;
+}) {
   const [loginId, setLoginId] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [role, setRole] = useState<OperatorRole>(allowed.includes('staff') ? 'staff' : (allowed[0] ?? 'staff'));
+  const [role, setRole] = useState<OperatorRole>(allowed.includes('member') ? 'member' : (allowed[0] ?? 'member'));
   const [busy, setBusy] = useState(false);
   const normalized = normalizeLoginId(loginId);
 
@@ -290,8 +447,8 @@ function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: Ope
     }
   }
 
-  return (
-    <Card as="form" title="アカウントを追加" aside="追加すると仮パスワードを一度だけ表示します" onSubmit={(e) => void submit(e)}>
+  const fields = (
+    <>
       <div className="field">
         <label className="label" htmlFor="op-id">
           運営ID（半角英数字・-・_ の3〜40文字）
@@ -319,6 +476,25 @@ function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: Ope
       <button className="btn" type="submit" disabled={busy || !normalized || !displayName.trim()}>
         追加して仮パスワードを表示
       </button>
+    </>
+  );
+  if (sheet) {
+    return (
+      <div className="scrim bottom" onClick={(e) => e.target === e.currentTarget && !busy && onClose?.()}>
+        <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="op-add-title" onSubmit={(e) => void submit(e)}>
+          <div className="grip" />
+          <span className="hl" id="op-add-title">
+            アカウントを追加
+          </span>
+          <p className="small p">追加すると仮パスワードを一度だけ表示します。</p>
+          {fields}
+        </form>
+      </div>
+    );
+  }
+  return (
+    <Card as="form" title="アカウントを追加" aside="追加すると仮パスワードを一度だけ表示します" onSubmit={(e) => void submit(e)}>
+      {fields}
     </Card>
   );
 }

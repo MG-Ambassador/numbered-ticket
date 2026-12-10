@@ -2,7 +2,7 @@
 // 開いている画面は URL の hash に残す（#dashboard など）。再読み込み・戻る/進むでも同じ画面に戻る
 import { useEffect, useRef, useState } from 'react';
 import { collection, orderBy, query } from 'firebase/firestore';
-import { ROLE_LABELS, eventHasFaculty, eventHasStudents, type EventDoc, type EventState, type Permission } from '@nt/shared';
+import { ROLE_LABELS, ROLE_LEVELS, eventHasFaculty, eventHasStudents, type EventDoc, type EventState, type Permission } from '@nt/shared';
 import { useNow, useQuery } from '../lib/hooks';
 import { Loading, Logo, Notice } from '../ui';
 import './admin.css';
@@ -15,6 +15,8 @@ import { OperatorManager } from './OperatorManager';
 import { EventForm } from './EventForm';
 import type { AdminSession } from './session';
 import { Rooms } from './Rooms';
+import { SystemStatusCard } from './RuntimeStatusBar';
+import { usePhone } from './usePhone';
 import { RECORDS_VIEWS, Records, type RecordsView } from './Records';
 import { SlotsAdmin } from './SlotsAdmin';
 import { SnackProvider } from './Snack';
@@ -26,7 +28,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   scheduled: '開場前',
   open: '開場中',
   closed: '閉場',
-  purged: '削除済み',
+  purged: 'ごみ箱',
 };
 
 export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
@@ -55,8 +57,8 @@ interface PageDef {
 /** 画面ごとの必要な権限（shared の roles.ts）。権限のない画面は出さない */
 const PAGES: PageDef[] = [
   /** 入口。Room（イベント）をフォルダごとに並べ、選んだ Room のダッシュボードへ移る */
-  { id: 'rooms', label: 'Room 一覧', short: 'Room', icon: 'folder', group: '全体', phone: true, need: 'event.view' },
-  { id: 'dashboard', label: 'ダッシュボード', short: 'ホーム', icon: 'home', group: '当日の運営', phone: true, need: 'event.view' },
+  { id: 'rooms', label: 'ホーム', short: 'ホーム', icon: 'home', group: '全体', phone: true, need: 'event.view' },
+  { id: 'dashboard', label: '運営の状況', short: '運営', icon: 'bell', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'booths', label: 'ブースの操作', short: 'ブース', icon: 'grid', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'records', label: '記録と統計', short: '記録', icon: 'list', group: '当日の運営', phone: true, subs: RECORDS_VIEWS.map((v) => ({ ...v, need: 'event.view' as const })) },
   {
@@ -140,6 +142,9 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   const logged = useRef(new Set<string>());
   const [attention, setAttention] = useState(0);
   const now = useNow(10_000);
+  const phone = usePhone();
+  /** スマホ: 上のバーから開く「表示するファイル」のシート */
+  const [evSheet, setEvSheet] = useState(false);
 
   const route = resolveRoute(hash, session.can);
   const pageId = route?.page.id ?? null;
@@ -204,7 +209,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   };
   const ended = current?.state === 'closed' || current?.state === 'purged';
   const live = !!current && !creating && current.state !== 'purged';
-  const heading = creating && !isAccounts ? '新しいイベント' : (page?.label ?? '');
+  const heading = creating && !isAccounts ? '新しいファイル' : pageId === 'rooms' ? 'ファイルの一覧' : (page?.label ?? '');
 
   const navItem = (p: PageDef) => {
     const moreActive = p.id === 'more' && pageId !== null && (pageId === 'more' || MORE_TARGETS.includes(pageId));
@@ -217,7 +222,11 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
         aria-current={here ? 'page' : undefined}
         onClick={(e) => {
           e.preventDefault();
-          go(p.id);
+          // スマホのブースは一覧と詳細を別の画面にしている。下のバーから開くときは一覧から
+          if (phone && p.id === 'booths') {
+            setCreating(false);
+            location.hash = '#booths';
+          } else go(p.id);
         }}
       >
         <AIcon name={p.icon} />
@@ -295,7 +304,65 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
         </nav>
 
         <main>
-          <div className="top">
+          {phone && (
+            <PhoneTop
+              session={session}
+              title={heading}
+              back={
+                creating
+                  ? () => setCreating(false)
+                  : pageId === 'booths' && sub
+                    ? () => (location.hash = '#booths')
+                    : pageId !== null && MORE_TARGETS.includes(pageId)
+                      ? () => go('more')
+                      : null
+              }
+              event={!creating && (pageId === 'dashboard' || pageId === 'booths' || pageId === 'records') ? current : null}
+              onEvents={() => setEvSheet(true)}
+              onMe={() => go('more')}
+            />
+          )}
+          {phone && evSheet && (
+            <div className="scrim bottom" onClick={(e) => e.target === e.currentTarget && setEvSheet(false)}>
+              <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="ev-sheet-title">
+                <div className="grip" />
+                <span className="hl" id="ev-sheet-title">
+                  表示するファイル
+                </span>
+                <div className="evopts">
+                  {list.map((e) => (
+                    <button
+                      key={e.id}
+                      className="evopt"
+                      aria-pressed={e.id === current?.id}
+                      onClick={() => {
+                        select(e.id);
+                        setEvSheet(false);
+                      }}
+                    >
+                      <span className={`dot s-${e.state}`} aria-hidden="true" />
+                      <span className="col">
+                        <span className="ll">{e.title}</span>
+                        <span className="lm soft">
+                          {formatJst(e.opensAt.toMillis()).slice(0, 10)}・{kindShort(e)}・{EVENT_STATE_LABELS[e.state]}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="btn text"
+                  onClick={() => {
+                    setEvSheet(false);
+                    go('rooms');
+                  }}
+                >
+                  ホームでファイルの一覧を見る
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="top pc-only">
             <h1 className="hs">{heading}</h1>
             {current && !creating && !isAccounts && !isRooms && (
               <span className={`pill lm${current.state === 'open' ? ' live' : ''}`}>
@@ -314,7 +381,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 </label>
                 {!isRooms && (
                 <select id="a-event" className="sel compact" value={creating ? '' : (current?.id ?? '')} onChange={(e) => e.target.value && select(e.target.value)}>
-                  {creating && <option value="">（新しいイベント）</option>}
+                  {creating && <option value="">（新しいファイル）</option>}
                   {list.length === 0 && !creating && <option value="">（まだありません）</option>}
                   {list.map((e) => (
                     <option key={e.id} value={e.id}>
@@ -333,7 +400,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     }}
                   >
                     <AIcon name="plus" />
-                    新しいイベントを作る
+                    新しいファイル
                   </button>
                 )}
               </>
@@ -349,11 +416,11 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
 
           <div className="enter" key={`${pageId}${creating ? '-new' : ''}`}>
             {pageId === 'more' ? (
-              <MorePage session={session} onSignOut={onSignOut} />
+              <MorePage session={session} onSignOut={onSignOut} go={go} />
             ) : isAccounts ? (
               <OperatorManager session={session} onSignOut={onSignOut} />
             ) : creating && session.can('event.manage') ? (
-              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
+              <Card title={createFolder ? `新しいファイル（フォルダ「${createFolder}」）` : '新しいファイル'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
                 <EventForm session={session} event={null} onSaved={(id) => {
                     if (!id) return;
                     // フォルダに入れるのは表示のためだけなので、失敗しても作成は済んでいる（一覧から入れ直せる）
@@ -420,7 +487,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 {pageId === 'codes' && live && <Codes session={session} event={current} />}
               </>
             ) : (
-              events.status === 'ok' && <p className="p">イベントがありません。「新しいイベントを作る」から始めてください。</p>
+              events.status === 'ok' && <p className="p">ファイル（イベント）がありません。「新しいファイル」から始めてください。</p>
             )}
           </div>
         </main>
@@ -429,21 +496,106 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   );
 }
 
-/** 600px 未満の下部バーの「その他」。設定・コード・アカウントへのリンク一覧と、ログアウト */
-function MorePage({ session, onSignOut }: { session: AdminSession; onSignOut: () => void }) {
+/** 600px 未満の下部バーの「その他」。自分のアカウント、設定・コード・アカウントへのリンク、システムの状態、ログアウト */
+function MorePage({ session, onSignOut, go }: { session: AdminSession; onSignOut: () => void; go: GoFn }) {
   const items = PAGES.filter((p) => MORE_TARGETS.includes(p.id) && pageVisible(p, session.can));
+  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠', codes: '入場コードとスタッフコード', accounts: '運営アカウントとロール' };
+  const groups = [...new Set(items.map((p) => p.group))];
   return (
-    <div className="blist">
-      {items.map((p) => (
-        <a key={p.id} className="bi plain" href={routeHash(p.id)} style={{ gridTemplateColumns: 'auto minmax(0, 1fr)' }}>
-          <AIcon name={p.icon} />
-          <span className="tm">{p.label}</span>
-        </a>
+    <div className="more">
+      <div className="mcard me">
+        <span className="av lg" aria-hidden="true">
+          {session.identity.displayName.charAt(0)}
+        </span>
+        <span className="col">
+          <span className="tm">{session.identity.displayName}</span>
+          <span className="lm soft">
+            {session.identity.loginId}・LEVEL {ROLE_LEVELS[session.identity.role]} {ROLE_LABELS[session.identity.role]}
+          </span>
+        </span>
+      </div>
+      {groups.map((g) => (
+        <section key={g} aria-label={g} className="more-g">
+          <h2 className="lm soft">{g}</h2>
+          <div className="mlist">
+            {items
+              .filter((p) => p.group === g)
+              .map((p) => (
+                <a
+                  key={p.id}
+                  className="mli"
+                  href={routeHash(p.id)}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go(p.id);
+                  }}
+                >
+                  <AIcon name={p.icon} />
+                  <span className="col">
+                    <span className="ll">{p.label}</span>
+                    {HINTS[p.id] && <span className="lm soft">{HINTS[p.id]}</span>}
+                  </span>
+                  <AIcon name="chev" />
+                </a>
+              ))}
+          </div>
+        </section>
       ))}
-      <button className="bi plain" style={{ gridTemplateColumns: 'auto minmax(0, 1fr)' }} onClick={onSignOut}>
+      <SystemStatusCard session={session} />
+      <button className="btn out" onClick={onSignOut}>
         <AIcon name="out" />
-        <span className="tm">ログアウト（{session.identity.displayName}）</span>
+        ログアウト
       </button>
     </div>
+  );
+}
+
+/** スマホの上のバー。サブ画面は「戻る」と見出し、当日の画面は表示するファイルの切り替え、ほかはロゴと見出し。右は自分（その他へ） */
+function PhoneTop({
+  session,
+  title,
+  back,
+  event,
+  onEvents,
+  onMe,
+}: {
+  session: AdminSession;
+  title: string;
+  back: (() => void) | null;
+  event: AdminEvent | null;
+  onEvents: () => void;
+  onMe: () => void;
+}) {
+  return (
+    <header className="ptop">
+      {back ? (
+        <>
+          <button className="icon-btn" onClick={back} aria-label="戻る">
+            <AIcon name="left" />
+          </button>
+          <h1 className="tl">{title}</h1>
+        </>
+      ) : event ? (
+        <button className="evc" onClick={onEvents} aria-label={`表示するファイル: ${event.title}。押すと切り替えられます`}>
+          <span className={`dot s-${event.state}`} aria-hidden="true" />
+          <span className="col">
+            <span className="ll">{event.title}</span>
+            <span className="ls soft">
+              {EVENT_STATE_LABELS[event.state]} {formatClock(event.opensAt.toMillis())}–{formatClock(event.closesAt.toMillis())}
+            </span>
+          </span>
+          <AIcon name="down" />
+        </button>
+      ) : (
+        <>
+          <Logo variant="symbol" height={24} />
+          <h1 className="tl">{title}</h1>
+        </>
+      )}
+      <span className="sp" />
+      <button className="av sm" onClick={onMe} aria-label={`自分のアカウント（${session.identity.displayName}）`}>
+        {session.identity.displayName.charAt(0)}
+      </button>
+    </header>
   );
 }

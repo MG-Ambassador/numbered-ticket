@@ -14,6 +14,7 @@ import { Chips } from './Chips';
 import type { AdminEvent } from './Console';
 import type { AdminSession } from './session';
 import { useSnack } from './Snack';
+import { usePhone } from './usePhone';
 
 /** 呼出3分超で口頭呼出を促す、相談15分超で注意色（相談員の画面と同じ） */
 const CALL_WARN_MS = 3 * 60_000;
@@ -45,6 +46,7 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
   const [filter, setFilter] = useState<BoothFilter>('all');
   const canOperate = session.can('queue.operate');
   const canToggle = session.can('event.toggle');
+  const phone = usePhone();
 
   const qById = useMemo(() => new Map(queues.status === 'ok' ? queues.data.map((q) => [q.id, q]) : []), [queues]);
   const views = useMemo(() => (slots.status === 'ok' ? buildBooths(slots.data, qById, event.consultMinutes) : []), [slots, qById, event.consultMinutes]);
@@ -63,6 +65,9 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
   const test = FILTERS.find((f) => f.id === filter)!.test;
   const shown = views.filter(test);
   const current = views.find((v) => v.key === selected) ?? shown[0] ?? views[0];
+  // スマホは一覧と詳細を別の画面にする（#booths は一覧、#booths/<ID> は詳細。上のバーの「戻る」で一覧へ）
+  const showList = !phone || !selected;
+  const showDetail = !phone || !!selected;
 
   return (
     <>
@@ -78,7 +83,7 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
       )}
       {!canOperate && (
         <Notice kind="info" icon="alert">
-          この権限では閲覧のみです（列の操作は開発者・責任者・教員・アンバサダーができます）。
+          この権限では閲覧のみです（列の操作は担当者以上ができます）。
         </Notice>
       )}
       {tickets.status === 'error' && (
@@ -90,12 +95,17 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
         <p className="bm soft">ブースがありません。「イベント設定」の「学生の枠」から登録してください。</p>
       ) : (
         <>
-          <div style={{ marginTop: 16 }} />
-          <Chips label="ブースの絞り込み" items={FILTERS.map((f) => ({ id: f.id, label: f.label, count: views.filter(f.test).length }))} value={filter} onChange={setFilter} />
+          {showList && (
+            <>
+              <div style={{ marginTop: phone ? 0 : 16 }} />
+              <Chips label="ブースの絞り込み" items={FILTERS.map((f) => ({ id: f.id, label: f.label, count: views.filter(f.test).length }))} value={filter} onChange={setFilter} />
+            </>
+          )}
           <div className="split">
+            {showList && (
             <div className="blist">
               {shown.map((x) => (
-                <button key={x.key} className="bi" aria-current={x.key === current.key} onClick={() => onSelect(x.key)}>
+                <button key={x.key} className={`bi s-${x.state}`} aria-current={!phone && x.key === current.key} onClick={() => onSelect(x.key)}>
                   <span className="bid">{x.no}</span>
                   <span>
                     <span className="tm nm">{x.name}</span>
@@ -107,11 +117,13 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
                     <Badge kind={x.state} />
                     {x.held.length > 0 && <Badge kind="hold" />}
                   </span>
+                  {phone && <AIcon name="chev" />}
                 </button>
               ))}
               {shown.length === 0 && <p className="bm soft">当てはまるブースはありません</p>}
             </div>
-            {isStudentView(current) ? (
+            )}
+            {!showDetail ? null : isStudentView(current) ? (
               <StudentDetail
                 key={current.key}
                 session={session}
@@ -287,7 +299,7 @@ function StudentDetail({
                   あと {formatDuration(left)}
                 </span>
                 {canOperate && (
-                  <button className="btn tonal" disabled={busy || !ctrl || left <= 0} onClick={() => void action('return', `${personOf(h.number, t)}を列の先頭に戻しました`, h.ticketId)}>
+                  <button className="btn tonal" disabled={busy || !ctrl || left <= 0} onClick={() => void action('return', `${personOf(h.number, t)}を列に戻しました（番号順）`, h.ticketId)}>
                     <AIcon name="back" />
                     復帰
                   </button>
@@ -436,7 +448,7 @@ function CurrentPanel({
   const elapsed = now - cur.since.toMillis();
   const warn = elapsed > (cur.state === 'calling' ? CALL_WARN_MS : CONSULT_WARN_MS);
   return (
-    <div className={`cur${cur.state === 'calling' ? ' calling' : ''}`}>
+    <div className={`cur${cur.state === 'calling' ? ' calling' : ' talk'}`}>
       <Badge kind={cur.state === 'calling' ? 'calling' : 'talk'} />
       <div className="hm">{who}</div>
       <div className="bm soft">
@@ -632,7 +644,7 @@ function FacultyDetail({
                       あと {formatDuration(left)}
                     </span>
                     {pc && canOperate && (
-                      <button className="btn tonal" disabled={busy || !ctrl || left <= 0} onClick={() => void action('return', `${personOf(h.number, t)}を列の先頭に戻しました`, h.ticketId)}>
+                      <button className="btn tonal" disabled={busy || !ctrl || left <= 0} onClick={() => void action('return', `${personOf(h.number, t)}を列に戻しました（番号順）`, h.ticketId)}>
                         <AIcon name="back" />
                         復帰
                       </button>

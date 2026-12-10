@@ -319,7 +319,7 @@ export async function skipTicket(deps: Deps, caller: Caller | null, req: TicketR
   });
 }
 
-/** 復帰。期限内なら列の先頭へ戻す（上限を超えてもよい） */
+/** 復帰。期限内なら待ち列の番号順の位置へ戻す（上限を超えてもよい） */
 export async function returnTicket(deps: Deps, caller: Caller | null, req: TicketRequest): Promise<void> {
   const me = requireStaff(caller);
   const ticketId = ticketIdOf(req);

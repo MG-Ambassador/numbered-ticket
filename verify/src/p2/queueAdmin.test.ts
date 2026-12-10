@@ -146,7 +146,7 @@ describe('queueAction（管理者が PC から列を操作）', () => {
     expect(await ticketOf(a!)).toMatchObject({ state: 'skipped', staffUid: null });
     expect((await queueOf()).skipped).toHaveLength(1);
     await act('return', a);
-    expect((await queueOf()).waiting.map((w) => w.ticketId)).toEqual([a, b]); // 先頭へ戻る
+    expect((await queueOf()).waiting.map((w) => w.ticketId)).toEqual([a, b]); // 番号順（a が先に発券）
     expect(await ticketOf(a!)).toMatchObject({ state: 'waiting', returnDeadline: null });
 
     await act('call');
