@@ -17,6 +17,7 @@ import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Icon, Notice, StatusChip, Switch } from '../ui';
 import { EVENT_STATE_LABELS, type AdminEvent } from './Console';
 import { useConfirm } from './Confirm';
+import { RuntimeStatusBar } from './RuntimeStatusBar';
 import type { AdminSession } from './session';
 import { formatClock, formatJst } from './time';
 
@@ -253,15 +254,7 @@ export function Today({
         )}
       </section>
 
-      <section className="adm-card" aria-labelledby="ev-h">
-        <div className="adm-card-head">
-          <h2 id="ev-h">
-            {event.title} <span className="st st-accepting">{EVENT_STATE_LABELS[event.state]}</span>
-          </h2>
-          <span className="small num">
-            開場 {formatJst(event.opensAt.toMillis())} ／ 閉場 {formatJst(event.closesAt.toMillis())}
-          </span>
-        </div>
+      <section className="adm-card adm-kpi" aria-label="いまの数字">
         <div className="adm-metrics">
           <div className="adm-metric">
             <span className="small">待ち</span>
@@ -299,51 +292,10 @@ export function Today({
             </b>
           </div>
         </div>
-        {session.can('event.operate') && live && (
-          <div className="adm-sec" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 24px' }}>
-            <div className="row" style={{ flex: '999 1 320px', justifyContent: 'space-between', gap: 16 }}>
-              <span className="col">
-                <span style={{ fontSize: 15, fontWeight: 500 }}>会場全体の受付を一時停止する</span>
-                <span className="small">並んでいる方はそのまま呼べます。列ごとの停止の設定は、再開後も残ります。</span>
-              </span>
-              <Switch label="会場全体の受付を一時停止する" checked={event.paused} onChange={setGlobalPaused} />
-            </div>
-            <div className="row" style={{ flexWrap: 'wrap' }}>
-              {event.state === 'scheduled' && (
-                <button
-                  className="btn"
-                  onClick={() =>
-                    confirm({
-                      title: '開場しますか',
-                      body: '開場時刻を待たずに受付を始めます。来場者が一覧を見られるようになり、スタッフが呼び出せるようになります。',
-                      confirmLabel: '開場する',
-                      run: () => act(() => session.api({ op: 'openEvent', eid })),
-                    })
-                  }
-                >
-                  いま開場する
-                </button>
-              )}
-              <button
-                className="btn2 danger"
-                onClick={() =>
-                  confirm({
-                    title: '閉場しますか',
-                    body: '残っている整理券をすべて無効にし、問診メモを消します。元に戻せません。閉場の1時間後に統計を残して削除します。',
-                    confirmLabel: '閉場する',
-                    danger: true,
-                    run: () => act(() => session.api({ op: 'closeEvent', eid })),
-                  })
-                }
-              >
-                いま閉場する
-              </button>
-            </div>
-          </div>
-        )}
       </section>
 
-      <section className="adm-card" aria-labelledby="slots-h">
+      <div className="adm-split">
+      <section className="adm-card adm-split__main" aria-labelledby="slots-h">
         <div className="adm-card-head">
           <h2 id="slots-h">列ごとの状態</h2>
           <span className="small num">
@@ -441,6 +393,71 @@ export function Today({
           </span>
         </div>
       </section>
+
+      <div className="adm-split__side">
+        <section className="adm-card" aria-labelledby="ev-h">
+          <div className="adm-card-head">
+            <h2 id="ev-h">会場の受付</h2>
+            <span className={`adm-state adm-state--${event.state}`}>{event.paused && live ? '一時停止中' : EVENT_STATE_LABELS[event.state]}</span>
+          </div>
+          <dl className="adm-dl">
+            <div>
+              <dt>開場</dt>
+              <dd className="num">{formatJst(event.opensAt.toMillis())}</dd>
+            </div>
+            <div>
+              <dt>閉場</dt>
+              <dd className="num">{formatJst(event.closesAt.toMillis())}</dd>
+            </div>
+          </dl>
+          {session.can('event.operate') && live && (
+            <>
+              <div className="adm-sec">
+                <div className="row" style={{ justifyContent: 'space-between', gap: 16, alignItems: 'flex-start' }}>
+                  <span className="col" style={{ gap: 2 }}>
+                    <span style={{ fontSize: 15, fontWeight: 500 }}>全体を一時停止</span>
+                    <span className="small">並んでいる方はそのまま呼べます。</span>
+                  </span>
+                  <Switch label="会場全体の受付を一時停止する" checked={event.paused} onChange={setGlobalPaused} />
+                </div>
+              </div>
+              <div className="adm-sec adm-sec--ops">
+                {event.state === 'scheduled' && (
+                  <button
+                    className="btn"
+                    onClick={() =>
+                      confirm({
+                        title: '開場しますか',
+                        body: '開場時刻を待たずに受付を始めます。来場者が一覧を見られるようになり、スタッフが呼び出せるようになります。',
+                        confirmLabel: '開場する',
+                        run: () => act(() => session.api({ op: 'openEvent', eid })),
+                      })
+                    }
+                  >
+                    いま開場する
+                  </button>
+                )}
+                <button
+                  className="btn2 danger"
+                  onClick={() =>
+                    confirm({
+                      title: '閉場しますか',
+                      body: '残っている整理券をすべて無効にし、問診メモを消します。元に戻せません。閉場の1時間後に統計を残して削除します。',
+                      confirmLabel: '閉場する',
+                      danger: true,
+                      run: () => act(() => session.api({ op: 'closeEvent', eid })),
+                    })
+                  }
+                >
+                  いま閉場する
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+        <RuntimeStatusBar session={session} />
+      </div>
+      </div>
     </>
   );
 }

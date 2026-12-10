@@ -26,7 +26,8 @@ const CSV_HEADER = 'id,nickname,department,bio,tags,location,order';
 
 type Student = StudentSlotDoc & { id: string };
 
-export function SlotsAdmin({ session, event }: { session: AdminSession; event: AdminEvent }) {
+/** part: 学生の枠（一覧＋CSV）か、教員相談の紹介か。イベント設定の中でチップで切り替える */
+export function SlotsAdmin({ session, event, part = 'students' }: { session: AdminSession; event: AdminEvent; part?: 'students' | 'faculty' }) {
   const eid = event.id;
   const slots = useQuery<SlotDoc>(query(collection(session.db, paths.slots(eid)), orderBy('order')), `a-slots-edit:${eid}`);
   const [editing, setEditing] = useState<Student | 'new' | null>(null);
@@ -55,6 +56,7 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
         </Notice>
       )}
 
+      {part === 'students' && (
       <Card
         title={`学生相談の枠（${students.length}）`}
         aside={
@@ -118,9 +120,10 @@ export function SlotsAdmin({ session, event }: { session: AdminSession; event: A
         </div>
         {students.length === 0 && <div className="adm-foot">まだ枠がありません。「枠を足す」か、下の CSV で登録します。</div>}
       </Card>
+      )}
 
-      <CsvImport session={session} eid={eid} students={students} />
-      {faculty && <FacultyForm session={session} eid={eid} profile={faculty.profile} />}
+      {part === 'students' && <CsvImport session={session} eid={eid} students={students} />}
+      {part === 'faculty' && faculty && <FacultyForm session={session} eid={eid} profile={faculty.profile} />}
 
       {editing && (
         <SlotEditor
