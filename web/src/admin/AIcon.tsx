@@ -21,6 +21,10 @@ const PATHS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   chart: '<path d="M3 3v18h18M7 16v-4M12 16V8M17 16v-7"/>',
   out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  inbox: '<path d="M3 13h5l1 3h6l1-3h5M5 5h14l2 8v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
   stop: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
 } as const;
 export type AIconName = keyof typeof PATHS;

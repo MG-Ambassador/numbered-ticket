@@ -79,6 +79,8 @@ export interface EventDoc {
   nextTicketNumber: number;
   /** 会場全体の受付の一時停止（A-05）。列ごとの停止とは別に持つ */
   paused: boolean;
+  /** 管理画面の Room 一覧で入れるフォルダの名前。無い・null は「未分類」。運営の表示のためだけで、受付には関係しない */
+  folder?: string | null;
   updatedAt: TimestampLike;
 }
 

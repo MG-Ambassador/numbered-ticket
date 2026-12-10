@@ -378,3 +378,72 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 /* 数字のタイル（列の数を幅に合わせる） */
 .adm .kpis.auto { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin: 0; }
 .adm .kpis.tight { margin-top: 0; }
+
+/* Room 一覧（明学の質問箱「ルームとフォルダ」と同じ組み立て: 要約のカード → タブ → フォルダの形のカード） */
+.adm .rooms { display: grid; gap: 16px; }
+.adm .rsum { display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, 1fr); align-items: center; gap: 16px 40px; background: var(--raised); border: 1px solid var(--rule); border-radius: 24px; padding: 24px 24px 24px 32px; }
+.adm .rsum-now { display: grid; gap: 4px; min-width: 0; }
+.adm .rsum-title { overflow-wrap: anywhere; }
+.adm .rsum-figs { display: flex; gap: 32px; }
+.adm .rfig { display: grid; gap: 2px; }
+.adm .rsum-ops { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; min-width: 0; }
+.adm .rsum-ops .btn { min-height: 56px; padding: 0 24px; border-radius: 9999px; }
+.adm .rsum-go { max-width: 100%; }
+.adm .rsum-go-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm .rooms-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 16px; }
+.adm .rooms-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm .rtabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm .rtab { all: unset; box-sizing: border-box; cursor: pointer; min-height: 44px; padding: 0 16px; border-radius: 9999px; display: inline-flex; align-items: center; font-size: 14px; line-height: 20px; color: var(--soft); transition: background-color var(--ef) var(--sp-fx), color var(--ef) var(--sp-fx); }
+.adm .rtab:hover { background: var(--hi); color: var(--ink); }
+.adm .rtab[aria-selected="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
+.adm .rtab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.adm .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 24px; align-items: start; padding-top: 14px; }
+/* フォルダの形: 左上に耳（タブ）を付ける */
+.adm .fcard { position: relative; background: var(--raised); border: 1px solid var(--rule); border-radius: 0 16px 16px 16px; padding: 16px 20px 8px; display: grid; gap: 4px; }
+.adm .fcard::before { content: ""; position: absolute; left: -1px; top: -15px; width: 42%; height: 16px; background: inherit; border: 1px solid var(--rule); border-bottom: 0; border-radius: 12px 14px 0 0; }
+.adm .fcard.here { background: color-mix(in srgb, var(--acc) 22%, var(--raised)); border-color: color-mix(in srgb, var(--acc) 55%, var(--rule)); }
+.adm .fcard.here::before { border-color: color-mix(in srgb, var(--acc) 55%, var(--rule)); }
+.adm .fcard-h { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px; margin: 0 -8px; border-radius: 12px; transition: background-color var(--ef) var(--sp-fx); }
+.adm .fcard-h:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.adm .fcard-h:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.adm .fcard-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.adm .fcard-name .tl { overflow-wrap: anywhere; }
+.adm .fcard .chev { display: grid; color: var(--soft); transform: rotate(0deg); transition: transform var(--tf) var(--sp-fast); }
+.adm .fcard .chev.on { transform: rotate(90deg); }
+.adm .fcard .chev svg { width: 20px; height: 20px; }
+.adm .fcard-meta { display: grid; gap: 2px; padding: 0 0 8px 36px; }
+.adm .rrows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.adm .rrow { position: relative; border-bottom: 1px solid var(--rule); }
+.adm .rrow-open { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 56px 12px 8px; border-radius: 8px; transition: background-color var(--ef) var(--sp-fx); }
+.adm .rrow-open:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.adm .rrow-open:focus-visible { outline: 3px solid var(--focus); outline-offset: -2px; }
+.adm .rrow-open > svg { color: var(--soft); }
+.adm .rrow.is-cur .rrow-t { font-weight: 700; }
+.adm .rrow-tx { display: grid; min-width: 0; }
+.adm .rrow-t, .adm .rrow-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm .rstate { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 12px; border-radius: 9999px; white-space: nowrap; }
+.adm .rstate::before { content: ""; width: 6px; height: 6px; border-radius: 9999px; background: currentColor; }
+.adm .rstate.live { background: var(--ok-w); color: var(--ok); }
+.adm .rstate.soon { background: var(--info-w); color: var(--info); }
+.adm .rstate.hold { background: var(--warn-w); color: var(--warn); }
+.adm .rstate.off { background: var(--sunk); color: var(--soft); }
+.adm .rrow-move { position: absolute; top: 50%; right: 0; transform: translateY(-50%); color: var(--soft); }
+.adm .rrow-move:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.adm .fcard-ops { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 4px 0; }
+.adm .fd-rooms { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
+.adm .fd-room { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px; border-radius: 8px; cursor: pointer; }
+.adm .fd-room:hover { background: var(--hi); }
+.adm .fd-room input { width: 20px; height: 20px; grid-row: span 2; }
+@media (max-width: 1099px) {
+  .adm .rsum { grid-template-columns: minmax(0, 1fr) auto; }
+  .adm .rsum-ops { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 599px) {
+  .adm .rsum { grid-template-columns: minmax(0, 1fr); padding: 20px; }
+  .adm .rsum-figs { gap: 24px; }
+  .adm .rsum-ops .btn { width: 100%; justify-content: center; }
+  .adm .fcard { padding: 12px 16px 4px; }
+  .adm .fcard-meta { padding-left: 0; }
+  .adm .rrow-open { grid-template-columns: auto minmax(0, 1fr); }
+  .adm .rrow-open .rstate { grid-column: 2; justify-self: start; }
+}
