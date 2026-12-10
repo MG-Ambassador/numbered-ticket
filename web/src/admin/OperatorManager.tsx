@@ -1,12 +1,19 @@
-// アカウント管理（accounts.manage: 開発者・責任者）。明学の質問箱の「担当者管理」と同じ操作:
+// アカウント管理（accounts.manage: システム管理者・運営責任者）。明学の質問箱の「担当者管理」と同じ操作:
 // 作成（仮パスワードは一度だけ表示）・再発行・利用停止・再開・ロール変更
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { OPERATOR_ROLES, ROLE_LABELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary, type UpdateOperatorResponse } from '@nt/shared';
+import { OPERATOR_ROLES, ROLE_LABELS, ROLE_LEVELS, manageableRoles, normalizeLoginId, type CreateOperatorResponse, type OperatorActionResponse, type OperatorRole, type OperatorSummary, type UpdateOperatorResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Loading, Notice } from '../ui';
 import { Card } from './Card';
 import { useConfirm } from './Confirm';
 import type { AdminSession } from './session';
+
+/** ロールの説明（強い順）。できることはサーバーの roles.ts が正本 */
+const ROLE_CARDS: { role: OperatorRole; can: string }[] = [
+  { role: 'developer', can: 'すべての操作と、全員のアカウント管理。' },
+  { role: 'owner', can: '担当者のできることに加えて、ごみ箱を空にする・担当者のアカウント管理。' },
+  { role: 'member', can: 'ファイルの作成と設定、ブース・コード、開場と閉場、本部 PC での列の操作。' },
+];
 
 /** 自分の ID を変えたとき、ログイン画面に案内と新しい ID を引き継ぐ（sessionStorage） */
 export const RELOGIN_KEY = 'adm-relogin-id';
@@ -104,8 +111,18 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
     <Card title="運営アカウント" aside={list ? `${list.length}件` : undefined} bodyless>
       <div className="stack-y" style={{ padding: 24 }}>
       <p className="small p">
-        運営ID＋パスワードでログインするアカウントです。ロールごとの権限: 開発者・責任者はすべて、教員・アンバサダーはアカウント管理以外、スタッフは当日の確認と受付の切り替えだけです。
+        運営ID＋パスワードでログインするアカウントです。ロールは3段階で、数字が大きいほど強い権限です。学生スタッフ・教員スタッフはスタッフコードで入る別の画面を使い、管理画面には入りません。
       </p>
+      <div className="roles">
+        {ROLE_CARDS.map((r) => (
+          <div key={r.role} className={`rcard${r.role === session.identity.role ? ' mine' : ''}`}>
+            <span className="ls soft">LEVEL {ROLE_LEVELS[r.role]}</span>
+            <span className="tm">{ROLE_LABELS[r.role]}</span>
+            <span className="bm">{r.can}</span>
+            {r.role === session.identity.role && <span className="lm">あなたのロール</span>}
+          </div>
+        ))}
+      </div>
       {error && (
         <Notice kind="danger" icon="alert" onClose={() => setError(null)}>
           {error}
@@ -274,7 +291,7 @@ function EditSheet({ o, mine, onSave, onClose }: { o: OperatorSummary; mine: boo
 function CreateForm({ allowed, onCreate }: { session: AdminSession; allowed: OperatorRole[]; onCreate: (loginId: string, displayName: string, role: OperatorRole) => Promise<boolean> }) {
   const [loginId, setLoginId] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [role, setRole] = useState<OperatorRole>(allowed.includes('staff') ? 'staff' : (allowed[0] ?? 'staff'));
+  const [role, setRole] = useState<OperatorRole>(allowed.includes('member') ? 'member' : (allowed[0] ?? 'member'));
   const [busy, setBusy] = useState(false);
   const normalized = normalizeLoginId(loginId);
 

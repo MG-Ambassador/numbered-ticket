@@ -232,7 +232,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
               お呼びしましたが、お姿が見えなかったため保留にしています。
               {left > 0 ? (
                 <>
-                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b>（保留から{event.skipReturnMinutes}分）のうちに {boothText(t)} へお越しいただければ、スタッフが列の先頭に戻してご案内します。
+                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b>（保留から{event.skipReturnMinutes}分）のうちに {boothText(t)} へお越しいただければ、スタッフが列に戻してご案内します（番号の順にお呼びします）。
                 </>
               ) : (
                 'お越しいただける時間を過ぎました。まもなくこの整理券は使えなくなります。'
@@ -411,7 +411,7 @@ function HoldBanner({ t, left, onAck }: { t: TicketDoc; left: number; onAck: () 
       <button ref={btn} className="btn-on-ink" onClick={onAck}>
         わかりました
       </button>
-      <p className="on-ink-soft">お越しいただければ、スタッフが列の先頭に戻してご案内します。</p>
+      <p className="on-ink-soft">お越しいただければ、スタッフが列に戻してご案内します（番号の順にお呼びします）。</p>
     </div>
   );
 }

@@ -515,6 +515,23 @@ describe('A-05 当日の操作', () => {
 
 // ---------------------------------------------------------------------------
 
+describe('ごみ箱を空にする', () => {
+  it('削除済み（purged）のイベントだけを、残っている統計ごと消す。記録は operatorAudit に残る', async () => {
+    await seedEvent({ eid: 'gone', state: 'purged' });
+    await db.doc(paths.stats('gone', '2027-03-20')).set({ date: '2027-03-20', issued: 3 });
+    await seedEvent({ eid: 'done', state: 'closed' });
+    await seedEvent({ eid: 'live', state: 'open' });
+    expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 1 });
+    expect((await db.doc(paths.event('gone')).get()).exists).toBe(false);
+    expect((await db.collection('events/gone/stats').get()).size).toBe(0);
+    expect((await db.doc(paths.event('done')).get()).exists).toBe(true);
+    expect((await db.doc(paths.event('live')).get()).exists).toBe(true);
+    const audits = (await db.collection(paths.operatorAudit).get()).docs.map((d) => d.data());
+    expect(audits).toEqual([expect.objectContaining({ action: 'event_trash_delete', target: 'gone', actor: 'tester' })]);
+    expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 0 });
+  });
+});
+
 describe('A-06 ダッシュボード・A-07 統計', () => {
   it('直近10分の発券数・コードの失敗数と警告', async () => {
     await seedEvent({ studentSlots: [{ id: 's1', queueLimit: 10 }] });

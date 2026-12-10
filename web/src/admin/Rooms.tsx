@@ -1,11 +1,13 @@
 // Room 一覧（管理画面の入口）。明学の質問箱の「ルームとフォルダ」と同じ組み立て:
-// 上に要約のカード（いま開場中の Room・数字・「続きから」「新しいイベント」）、その下にタブ（通常・終了・削除済み）と、
+// 上に要約のカード（いま開場中の Room・数字・「続きから」「新しいイベント」）、その下にタブ（通常・終了・ごみ箱）と、
 // フォルダの形のカード（中に Room の行、下に「このフォルダにイベントを作る」「名前を変更」）。
 // フォルダはイベントの folder の値（setEventFolder で変える）。中身のないフォルダは持たない
 import { useMemo, useState, type FormEvent } from 'react';
+import type { EmptyTrashResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Notice } from '../ui';
 import { AIcon, type AIconName } from './AIcon';
+import { useConfirm } from './Confirm';
 import { EVENT_STATE_LABELS, type AdminEvent } from './Console';
 import type { AdminSession } from './session';
 import { useSnack } from './Snack';
@@ -16,13 +18,13 @@ const FOLDER_MAX = 30;
 const UNFILED = '';
 const COLLAPSED_KEY = 'nt.admin.rooms.collapsed';
 
-/** タブ: 通常（開場前・開場中）・終了（閉場）・削除済み（閉場後の削除が済んだもの） */
+/** タブ: 通常（開場前・開場中）・終了（閉場）・ごみ箱（閉場後の削除が済んだもの。運営責任者以上が空にできる） */
 type Tab = 'active' | 'closed' | 'purged';
 const tabOf = (e: AdminEvent): Tab => (e.state === 'closed' ? 'closed' : e.state === 'purged' ? 'purged' : 'active');
 const TABS: { id: Tab; label: string }[] = [
   { id: 'active', label: '通常' },
   { id: 'closed', label: '終了' },
-  { id: 'purged', label: '削除済み' },
+  { id: 'purged', label: 'ごみ箱' },
 ];
 
 /** 並び順: 開場中 → 開場前（近い順）→ 終了（新しい順） */
@@ -74,7 +76,9 @@ export function Rooms({
   onCreate: (folder: string | null) => void;
 }) {
   const snack = useSnack();
+  const { confirm, element: confirmEl } = useConfirm();
   const canManage = session.can('event.manage');
+  const canEmpty = session.can('trash.empty');
   const [tab, setTab] = useState<Tab>('active');
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -115,16 +119,17 @@ export function Rooms({
 
   return (
     <div className="rooms">
-      <section className="rsum" aria-label="Room の要約">
+      {confirmEl}
+      <section className="rsum" aria-label="ファイルの要約">
         <div className="rsum-now">
-          <span className="ls soft">{openRooms.length > 0 ? `いま開場中・${openRooms.length} Room` : 'いま開場中の Room はありません'}</span>
-          <span className="tl rsum-title">{hero?.title ?? 'まだ Room がありません'}</span>
+          <span className="ls soft">{openRooms.length > 0 ? `いま開場中・${openRooms.length}ファイル` : 'いま開場中のファイルはありません'}</span>
+          <span className="tl rsum-title">{hero?.title ?? 'まだファイルがありません'}</span>
         </div>
         <div className="rsum-figs">
           <Fig value={openRooms.length} label="開場中" />
           <Fig value={events.filter((e) => e.state === 'scheduled').length} label="開場前" />
           <Fig value={folderNames.length} label="フォルダ" />
-          <Fig value={events.length} label="Room" />
+          <Fig value={events.length} label="ファイル" />
         </div>
         <div className="rsum-ops">
           {resume && (
@@ -135,19 +140,19 @@ export function Rooms({
           {canManage && (
             <button className="btn out" onClick={() => onCreate(null)}>
               <AIcon name="plus" />
-              新しいイベント
+              新しいファイル
             </button>
           )}
         </div>
       </section>
 
       <div className="rooms-h">
-        <h2 className="tm">Room の一覧</h2>
-        <span className="small soft">フォルダを押すと、中の Room を開いたり閉じたりできます。Room の右のフォルダの印から、入れるフォルダを変えられます。</span>
+        <h2 className="tm">ファイルの一覧</h2>
+        <span className="small soft">フォルダを押すと、中のファイルを開いたり閉じたりできます。ファイルの右のフォルダの印から、入れるフォルダを変えられます。</span>
       </div>
 
       <div className="rooms-bar">
-        <div className="rtabs" role="tablist" aria-label="Room の種類">
+        <div className="rtabs" role="tablist" aria-label="ファイルの種類">
           {TABS.map((t) => (
             <button key={t.id} role="tab" className="rtab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
               {t.label} ({tabCount(t.id)})
@@ -163,7 +168,44 @@ export function Rooms({
         )}
       </div>
 
-      {groups.length === 0 && <p className="p soft">{events.length === 0 ? 'Room（イベント）がありません。「新しいイベント」から始めてください。' : 'この中の Room はありません。'}</p>}
+      {tab === 'purged' && (
+        <div className="trash-bar">
+          <span className="bm grow">
+            閉場の1時間後に、整理券などを消して統計だけを残したファイルです。空にすると統計も含めて完全に消え、元に戻せません。
+          </span>
+          {canEmpty && (
+            <button
+              className="btn danger-fill sm"
+              disabled={tabCount('purged') === 0}
+              onClick={() =>
+                confirm({
+                  title: 'ごみ箱を空にしますか',
+                  body: `ごみ箱の ${tabCount('purged')} 件のファイルを、統計も含めて完全に削除します。元に戻せません。`,
+                  confirmLabel: '完全に削除する',
+                  danger: true,
+                  run: async () => {
+                    try {
+                      const res = await session.api<EmptyTrashResponse>({ op: 'emptyTrash' });
+                      snack(`ごみ箱を空にしました（${res.deleted}件）`);
+                    } catch (e) {
+                      snack(errorMessage(e));
+                    }
+                  },
+                })
+              }
+            >
+              <AIcon name="trash" />
+              ごみ箱を空にする
+            </button>
+          )}
+        </div>
+      )}
+
+      {groups.length === 0 && (
+        <p className="p soft">
+          {events.length === 0 ? 'ファイル（イベント）がありません。「新しいファイル」から始めてください。' : tab === 'purged' ? 'ごみ箱は空です。' : 'この中のファイルはありません。'}
+        </p>
+      )}
 
       <div className="folders">
         {groups.map((g) => {
@@ -186,7 +228,7 @@ export function Rooms({
               <div className="fcard-meta lm soft">
                 <span className="num">{dateRange(g.rooms)}</span>
                 <span>
-                  Room {g.rooms.length}
+                  ファイル {g.rooms.length}
                   {live > 0 && `　開場中 ${live}`}
                 </span>
               </div>
@@ -202,7 +244,7 @@ export function Rooms({
                   {tab === 'active' && (
                     <button className="btn text sm" onClick={() => onCreate(g.name || null)}>
                       <AIcon name="plus" />
-                      {g.name ? 'このフォルダにイベントを作る' : 'イベントを作る'}
+                      {g.name ? 'このフォルダにファイルを作る' : 'ファイルを作る'}
                     </button>
                   )}
                   {g.name && (
@@ -235,7 +277,7 @@ export function Rooms({
       {dialog?.kind === 'create' && (
         <FolderDialog
           title="フォルダを作る"
-          lead="フォルダの名前と、入れる Room を選びます。"
+          lead="フォルダの名前と、入れるファイルを選びます。"
           folders={[]}
           initial=""
           rooms={events}
@@ -249,7 +291,7 @@ export function Rooms({
       {dialog?.kind === 'rename' && (
         <FolderDialog
           title="フォルダの名前を変更"
-          lead={`「${dialog.folder}」の中の Room ${events.filter((e) => folderOf(e) === dialog.folder).length}件の入れ先が、新しい名前に変わります。同じ名前のフォルダがあれば、まとめられます。空にするとフォルダを解除し、中の Room は「フォルダなし」に戻ります。`}
+          lead={`「${dialog.folder}」の中のファイル ${events.filter((e) => folderOf(e) === dialog.folder).length}件の入れ先が、新しい名前に変わります。同じ名前のフォルダがあれば、まとめられます。空にするとフォルダを解除し、中のファイルは「フォルダなし」に戻ります。`}
           folders={[]}
           initial={dialog.folder}
           allowUnfiled
@@ -288,7 +330,7 @@ function RoomRow({ event: e, current, canManage, onOpen, onMove }: { event: Admi
           <span className="ll rrow-t">{e.title}</span>
           <span className="lm soft rrow-s">
             {dateOf(e)}　{formatClock(e.opensAt.toMillis())}–{formatClock(e.closesAt.toMillis())}　{kindLabel(e)}
-            {current && '・最後に開いた Room'}
+            {current && '・最後に開いたファイル'}
           </span>
         </span>
         {e.paused && e.state === 'open' ? (
@@ -393,7 +435,7 @@ function FolderDialog({
         )}
         {rooms && (
           <fieldset className="field fd-rooms">
-            <legend className="label">入れる Room（{ids.size}件）</legend>
+            <legend className="label">入れるファイル（{ids.size}件）</legend>
             {[...rooms].sort(byUrgency).map((r) => (
               <label key={r.id} className="fd-room">
                 <input

@@ -111,7 +111,7 @@ export function Records({ session, event, view, onView }: { session: AdminSessio
     setError(null);
     try {
       await session.api({ op: 'queueAction', eid, slotId: t.slotId, action: 'return', ticketId: t.id });
-      snack(`No.${String(t.number).padStart(3, '0')} ${t.callName}さんを列の先頭に戻しました`);
+      snack(`No.${String(t.number).padStart(3, '0')} ${t.callName}さんを列に戻しました（番号順）`);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

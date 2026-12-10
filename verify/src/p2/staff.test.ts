@@ -298,7 +298,7 @@ describe('S-04 呼出・開始・完了', () => {
 // ---------------------------------------------------------------------------
 
 describe('S-05 保留と復帰', () => {
-  it('スキップで列から外れ、既定の復帰時間（15分）以内の復帰で先頭へ（上限を超えてもよい）', async () => {
+  it('スキップで列から外れ、既定の復帰時間（15分）以内の復帰で番号順の位置へ（上限を超えてもよい）', async () => {
     await seedEvent({ studentSlots: [{ id: 's1', queueLimit: 2 }] });
     await seedStaff('e1', [{ uid: 'staff-s1', role: 'student', slotId: 's1' }]);
     await seedVisitors('e1', ['a', 'b', 'c']);
@@ -320,6 +320,28 @@ describe('S-05 保留と復帰', () => {
     expect(queue.skipped).toEqual([]);
     expect(await ticketOf(a.ticketId)).toMatchObject({ state: 'waiting', returnDeadline: null });
     expect(await boardOf('s1')).toMatchObject({ waitingNumbers: [101, 102, 103], pauseReason: 'limit' });
+  });
+
+  it('復帰は番号順の位置へ。保留が2人いて、番号の大きい方から戻しても、小さい方が先に呼ばれる', async () => {
+    await seedEvent({ studentSlots: [{ id: 's1', queueLimit: 5 }] });
+    await seedStaff('e1', [{ uid: 'staff-s1', role: 'student', slotId: 's1' }]);
+    await seedVisitors('e1', ['a', 'b', 'c', 'd']);
+    const issue = (u: string) => visitor.issueTicket(deps, visitorCaller(u), { slotId: 's1', callName: 'テスト', grade: null, themes: [], memo: null });
+    const a = await issue('a'); // 101
+    const b = await issue('b'); // 102
+    await issue('c'); // 103
+    await issue('d'); // 104
+    await staff.callNext(deps, S1);
+    await staff.skipTicket(deps, S1, { ticketId: a.ticketId });
+    await staff.callNext(deps, S1);
+    await staff.skipTicket(deps, S1, { ticketId: b.ticketId });
+    expect((await queueOf('s1')).waiting.map((e) => e.number)).toEqual([103, 104]);
+
+    await staff.returnTicket(at(1), S1, { ticketId: b.ticketId });
+    expect((await queueOf('s1')).waiting.map((e) => e.number)).toEqual([102, 103, 104]);
+    await staff.returnTicket(at(2), S1, { ticketId: a.ticketId });
+    expect((await queueOf('s1')).waiting.map((e) => e.number)).toEqual([101, 102, 103, 104]);
+    expect((await staff.callNext(at(3), S1)).number).toBe(101);
   });
 
   it('期限を過ぎると復帰できない', async () => {

@@ -73,6 +73,7 @@ const users = {
   admin: ['op_adm', { ...OP, opId: 'adm', opv: 1 }],
   /** 別のロールの運営アカウントも、読めるものは同じ（権限の違いは関数が判定する） */
   adminStaffRole: ['op_stf', { ...OP, opId: 'stf', opv: 1 }],
+  adminOldStaff: ['op_oldstf', { ...OP, opId: 'oldstf', opv: 1 }],
   /** アカウントが停止・再発行・変更されて version が進んだあとの、古いログイン */
   adminStale: ['op_adm', { ...OP, opId: 'adm', opv: 0 }],
   /** 仮パスワードのまま（パスワードを変えるまで何も読めない） */
@@ -114,7 +115,8 @@ async function seed(state: 'scheduled' | 'open' | 'closed' | 'purged' = 'open') 
     const put = (path: string, data: object) => setDoc(doc(db, path), data);
     const operator = { displayName: '運営', role: 'developer', passwordHash: 'x', active: true, mustChange: false, version: 1 };
     await put('operators/adm', { ...operator, loginId: 'adm' });
-    await put('operators/stf', { ...operator, loginId: 'stf', role: 'staff' });
+    await put('operators/stf', { ...operator, loginId: 'stf', role: 'member' });
+    await put('operators/oldstf', { ...operator, loginId: 'oldstf', role: 'staff' });
     await put('operators/must', { ...operator, loginId: 'must', mustChange: true });
     await put('operators/off', { ...operator, loginId: 'off', active: false });
     await put(P, { title: 'OC', state, paused: false, nextTicketNumber: 104 });
@@ -275,11 +277,11 @@ describe('Firestore', () => {
       await assertFails(read('studentA', `events/${OTHER}/tickets/o1`));
     });
 
-    it('運営アカウントは読める（ロールによらない）。古いログイン・停止・仮パスワード・期限切れ・以前の管理者は読めない', async () => {
+    it('運営アカウントは読める（3段階のどのロールでも）。古いログイン・停止・仮パスワード・期限切れ・以前の管理者・旧スタッフのロールは読めない', async () => {
       await assertSucceeds(read('admin', `${P}/tickets/t1`));
       await assertSucceeds(read('adminStaffRole', `${P}/tickets/t1`));
       await assertSucceeds(getDocs(collection(fs('admin'), `${P}/tickets`)));
-      for (const u of ['adminStale', 'adminMustChange', 'adminDisabled', 'adminExpired', 'adminUnknown', 'adminLegacy', 'adminLegacyTotp', 'adminAnon', 'passwordOnly', 'totpOnly'] as const) {
+      for (const u of ['adminStale', 'adminMustChange', 'adminDisabled', 'adminExpired', 'adminUnknown', 'adminLegacy', 'adminLegacyTotp', 'adminAnon', 'adminOldStaff', 'passwordOnly', 'totpOnly'] as const) {
         await assertFails(read(u, `${P}/tickets/t1`));
       }
     });
@@ -462,7 +464,7 @@ describe('Firestore', () => {
       });
       await assertSucceeds(read('admin', 'system/runtimeStatus'));
       await assertSucceeds(read('adminStaffRole', 'system/runtimeStatus'));
-      for (const u of ['visitor1', 'studentA', 'faculty', 'anonymous', 'unauthenticated', 'adminStale', 'adminDisabled', 'adminLegacy'] as const) {
+      for (const u of ['visitor1', 'studentA', 'faculty', 'anonymous', 'unauthenticated', 'adminStale', 'adminDisabled', 'adminLegacy', 'adminOldStaff'] as const) {
         await assertFails(read(u, 'system/runtimeStatus'));
       }
       await assertFails(setDoc(doc(fs('admin'), 'system/runtimeStatus'), { hotInstances: null }));

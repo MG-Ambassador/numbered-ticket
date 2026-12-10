@@ -141,7 +141,10 @@ export async function skipTicketOp(tx: Transaction, db: Firestore, c: QueueTarge
   saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
 }
 
-/** 復帰。期限内なら列の先頭へ戻す（上限を超えてもよい） */
+/**
+ * 復帰。期限内なら待ち列の、番号の順の位置へ戻す（上限を超えてもよい）。
+ * 列はいつも番号（発券の順）の小さい順。保留から戻った人が何人いても、先に発券した人から呼ばれる
+ */
 export async function returnTicketOp(tx: Transaction, db: Firestore, c: QueueTarget, ticketId: string, now: Date): Promise<void> {
   const entry = c.queue.skipped.find((s) => s.ticketId === ticketId);
   if (!entry) fail('failed-precondition', 'invalidState');
@@ -154,9 +157,15 @@ export async function returnTicketOp(tx: Transaction, db: Firestore, c: QueueTar
   const queue: QueueDoc = {
     ...c.queue,
     skipped: c.queue.skipped.filter((s) => s.ticketId !== ticketId),
-    waiting: [{ ticketId, number: entry.number }, ...c.queue.waiting],
+    waiting: insertByNumber(c.queue.waiting, { ticketId, number: entry.number }),
     updatedAt: ts,
   };
   tx.update(ticketRef, { state: 'waiting', returnDeadline: null });
   saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
+}
+
+/** 番号の小さい順を保ったまま入れる。同じ番号はない前提で、等しければ後ろへ */
+export function insertByNumber<T extends { number: number }>(list: readonly T[], item: T): T[] {
+  const i = list.findIndex((x) => x.number > item.number);
+  return i < 0 ? [...list, item] : [...list.slice(0, i), item, ...list.slice(i)];
 }

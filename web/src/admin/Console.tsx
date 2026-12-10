@@ -26,7 +26,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   scheduled: '開場前',
   open: '開場中',
   closed: '閉場',
-  purged: '削除済み',
+  purged: 'ごみ箱',
 };
 
 export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
@@ -55,8 +55,8 @@ interface PageDef {
 /** 画面ごとの必要な権限（shared の roles.ts）。権限のない画面は出さない */
 const PAGES: PageDef[] = [
   /** 入口。Room（イベント）をフォルダごとに並べ、選んだ Room のダッシュボードへ移る */
-  { id: 'rooms', label: 'Room 一覧', short: 'Room', icon: 'folder', group: '全体', phone: true, need: 'event.view' },
-  { id: 'dashboard', label: 'ダッシュボード', short: 'ホーム', icon: 'home', group: '当日の運営', phone: true, need: 'event.view' },
+  { id: 'rooms', label: 'ホーム', short: 'ホーム', icon: 'home', group: '全体', phone: true, need: 'event.view' },
+  { id: 'dashboard', label: '運営の状況', short: '運営', icon: 'bell', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'booths', label: 'ブースの操作', short: 'ブース', icon: 'grid', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'records', label: '記録と統計', short: '記録', icon: 'list', group: '当日の運営', phone: true, subs: RECORDS_VIEWS.map((v) => ({ ...v, need: 'event.view' as const })) },
   {
@@ -204,7 +204,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   };
   const ended = current?.state === 'closed' || current?.state === 'purged';
   const live = !!current && !creating && current.state !== 'purged';
-  const heading = creating && !isAccounts ? '新しいイベント' : (page?.label ?? '');
+  const heading = creating && !isAccounts ? '新しいファイル' : pageId === 'rooms' ? 'ファイルの一覧' : (page?.label ?? '');
 
   const navItem = (p: PageDef) => {
     const moreActive = p.id === 'more' && pageId !== null && (pageId === 'more' || MORE_TARGETS.includes(pageId));
@@ -314,7 +314,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 </label>
                 {!isRooms && (
                 <select id="a-event" className="sel compact" value={creating ? '' : (current?.id ?? '')} onChange={(e) => e.target.value && select(e.target.value)}>
-                  {creating && <option value="">（新しいイベント）</option>}
+                  {creating && <option value="">（新しいファイル）</option>}
                   {list.length === 0 && !creating && <option value="">（まだありません）</option>}
                   {list.map((e) => (
                     <option key={e.id} value={e.id}>
@@ -333,7 +333,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     }}
                   >
                     <AIcon name="plus" />
-                    新しいイベントを作る
+                    新しいファイル
                   </button>
                 )}
               </>
@@ -353,7 +353,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
             ) : isAccounts ? (
               <OperatorManager session={session} onSignOut={onSignOut} />
             ) : creating && session.can('event.manage') ? (
-              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
+              <Card title={createFolder ? `新しいファイル（フォルダ「${createFolder}」）` : '新しいファイル'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
                 <EventForm session={session} event={null} onSaved={(id) => {
                     if (!id) return;
                     // フォルダに入れるのは表示のためだけなので、失敗しても作成は済んでいる（一覧から入れ直せる）
@@ -420,7 +420,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 {pageId === 'codes' && live && <Codes session={session} event={current} />}
               </>
             ) : (
-              events.status === 'ok' && <p className="p">イベントがありません。「新しいイベントを作る」から始めてください。</p>
+              events.status === 'ok' && <p className="p">ファイル（イベント）がありません。「新しいファイル」から始めてください。</p>
             )}
           </div>
         </main>

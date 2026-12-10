@@ -77,7 +77,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `heartbeat` | `staff.lastSeenAt` の更新（生存確認） |
 | `callNext`（S-04） | 列の先頭を呼ぶ。**1人のスタッフが同時に対応できるのは1組**（`busy`）。開場中のみ。受付停止中も呼べる |
 | `startConsult` / `completeConsult`（S-04） | 呼んだ本人だけが操作できる。完了で `memo` を消し、相談時間（開始→完了）を `recentDurations` の先頭に入れる |
-| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、列の先頭へ戻る（上限超過可）。復帰はその列の担当なら誰でも押せる |
+| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、待ち列の番号順の位置へ戻る（列はいつも番号の小さい順。上限超過可）。復帰はその列の担当なら誰でも押せる |
 | `setSlotPaused`（S-07） | 自分の列の受付停止・再開。教員はブース未設定でも可 |
 | `setQueueLimit`（S-08） | 学生 1〜10（1刻み）、教員 10〜80（5刻み）。`auditLog` に `queueLimit.change`（from/to）を残す。下げても並んでいる方はそのまま |
 

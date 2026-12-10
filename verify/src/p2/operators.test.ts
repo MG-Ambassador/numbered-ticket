@@ -5,6 +5,7 @@ import {
   OPERATOR_ROLES,
   can,
   manageableRoles,
+  normalizeRole,
   paths,
   type AdminRequest,
   type OperatorActionResponse,
@@ -35,22 +36,25 @@ beforeEach(async () => {
 });
 
 describe('ロールと権限（shared/roles.ts）', () => {
-  it('ロールごとの権限は質問箱と同じ形（開発者・責任者は全部、スタッフは確認と受付の切り替えだけ）', () => {
-    expect(OPERATOR_ROLES).toEqual(['developer', 'owner', 'faculty', 'ambassador', 'staff']);
-    for (const r of ['developer', 'owner'] as const) expect(can(r, 'accounts.manage')).toBe(true);
-    for (const r of ['faculty', 'ambassador', 'staff'] as const) expect(can(r, 'accounts.manage')).toBe(false);
-    for (const r of ['faculty', 'ambassador'] as const) {
-      for (const p of ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage'] as const) expect(can(r, p)).toBe(true);
+  it('3段階（システム管理者・運営責任者・担当者）。担当者はアカウント管理とごみ箱を空にする以外の全部', () => {
+    expect(OPERATOR_ROLES).toEqual(['developer', 'owner', 'member']);
+    for (const r of ['developer', 'owner'] as const) {
+      expect(can(r, 'accounts.manage')).toBe(true);
+      expect(can(r, 'trash.empty')).toBe(true);
     }
-    expect(can('staff', 'event.view')).toBe(true);
-    expect(can('staff', 'event.toggle')).toBe(true);
-    for (const p of ['event.operate', 'event.manage', 'codes.manage', 'accounts.manage'] as const) expect(can('staff', p)).toBe(false);
-    // 不明な値は最も弱いスタッフ
-    expect(can('operator', 'event.manage')).toBe(false);
-    expect(can(undefined, 'event.view')).toBe(true);
+    for (const p of ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'] as const) expect(can('member', p)).toBe(true);
+    expect(can('member', 'accounts.manage')).toBe(false);
+    expect(can('member', 'trash.empty')).toBe(false);
+    // 5段階だったころの教員・アンバサダーは担当者。スタッフと不明な値は何もできない
+    expect(normalizeRole('faculty')).toBe('member');
+    expect(normalizeRole('ambassador')).toBe('member');
+    expect(normalizeRole('staff')).toBeNull();
+    expect(can('faculty', 'event.manage')).toBe(true);
+    expect(can('staff', 'event.view')).toBe(false);
+    expect(can(undefined, 'event.view')).toBe(false);
     expect(manageableRoles('developer')).toEqual([...OPERATOR_ROLES]);
-    expect(manageableRoles('owner')).toEqual(['faculty', 'ambassador', 'staff']);
-    expect(manageableRoles('faculty')).toEqual([]);
+    expect(manageableRoles('owner')).toEqual(['member']);
+    expect(manageableRoles('member')).toEqual([]);
   });
 
   it('すべての op に必要な権限が決まっている', () => {
@@ -64,35 +68,41 @@ describe('ロールと権限（shared/roles.ts）', () => {
 
   it('adminApi はロールの権限がない op を forbidden にする', async () => {
     await seedEvent();
-    await seedOperator('stf', { role: 'staff' });
+    await seedOperator('mem', { role: 'member' });
     await seedOperator('fac', { role: 'faculty' });
     await seedOperator('own', { role: 'owner' });
-    // スタッフ: 確認と受付の切り替えはできるが、コード・開場・編集・アカウント管理はできない
-    await as('stf', { op: 'dashboard', eid: 'e1' });
-    await as('stf', { op: 'setGlobalPaused', eid: 'e1', paused: true });
-    for (const req of [
-      { op: 'viewCodes', eid: 'e1' },
-      { op: 'openEvent', eid: 'e1' },
-      { op: 'forceRelease', eid: 'e1', slotId: 's1', staffUid: 'u' },
-      { op: 'deleteSlot', eid: 'e1', slotId: 's1' },
-      { op: 'listOperators' },
-    ] as AdminRequest[]) {
-      await expectReason(as('stf', req), 'forbidden');
+    // 担当者（5段階だったころの教員も）: コード・開場・編集はできるが、アカウント管理・ごみ箱を空にするはできない
+    for (const id of ['mem', 'fac']) {
+      await as(id, { op: 'viewCodes', eid: 'e1' });
+      await as(id, { op: 'setGlobalPaused', eid: 'e1', paused: true });
+      await expectReason(as(id, { op: 'listOperators' }), 'forbidden');
+      await expectReason(as(id, { op: 'emptyTrash' }), 'forbidden');
+      await expectReason(as(id, { op: 'createOperator', loginId: 'x-user', displayName: 'x', role: 'member' }), 'forbidden');
     }
-    // 教員: コード・編集はできるが、アカウント管理はできない
-    await as('fac', { op: 'viewCodes', eid: 'e1' });
-    await expectReason(as('fac', { op: 'listOperators' }), 'forbidden');
-    await expectReason(as('fac', { op: 'createOperator', loginId: 'x-user', displayName: 'x', role: 'staff' }), 'forbidden');
-    // 責任者: アカウント管理ができる
+    // 運営責任者: アカウント管理ができる
     await as('own', { op: 'listOperators' });
+  });
+
+  it('5段階だったころのスタッフのロールは、ログインも操作もできない', async () => {
+    await seedEvent();
+    await seedOperator('stf', { role: 'staff' as OperatorRole });
+    await expectReason(login('stf', OPERATOR_PASSWORD), 'invalidCredentials');
+    await expectReason(as('stf', { op: 'dashboard', eid: 'e1' }), 'forbidden');
+    await seedOperator('own', { role: 'owner' });
+    // 一覧では担当者・利用停止中として見える。再開すると担当者になる
+    const list = await as<OperatorSummary[]>('own', { op: 'listOperators' });
+    expect(list.find((o) => o.loginId === 'stf')).toMatchObject({ role: 'member', active: false });
+    await as('own', { op: 'operatorAction', loginId: 'stf', action: 'enable' });
+    expect(await operator('stf')).toMatchObject({ role: 'member', active: true });
+    expect((await login('stf', OPERATOR_PASSWORD)).identity.role).toBe('member');
   });
 });
 
 describe('ログイン', () => {
   it('運営ID＋パスワードで入れる。運営IDの大文字小文字は区別しない。トークンのクレームに opId・opv が入る', async () => {
-    await seedOperator('Tester-1'.toLowerCase(), { role: 'faculty', displayName: '山田', version: 4 });
+    await seedOperator('Tester-1'.toLowerCase(), { role: 'member', displayName: '山田', version: 4 });
     const res = await login('TESTER-1', OPERATOR_PASSWORD);
-    expect(res.identity).toEqual({ loginId: 'tester-1', displayName: '山田', role: 'faculty', mustChange: false });
+    expect(res.identity).toEqual({ loginId: 'tester-1', displayName: '山田', role: 'member', mustChange: false });
     const decoded = await deps.auth.verifyIdToken((await exchange(res.token)).idToken).catch(() => null);
     // Auth Emulator ではカスタムトークンを ID トークンに交換して、クレームを確かめる
     expect(decoded).toMatchObject({ admin: true, opId: 'tester-1', opv: 4, uid: 'op_tester-1' });
@@ -171,22 +181,22 @@ describe('アカウント管理', () => {
   });
 
   it('作成: 仮パスワードを一度だけ返し、ハッシュだけ保存する。初回は仮パスワードの変更が必要', async () => {
-    const res = await as<CreateOperatorResponse>('own', { op: 'createOperator', loginId: 'New-Staff', displayName: '新人', role: 'staff' });
+    const res = await as<CreateOperatorResponse>('own', { op: 'createOperator', loginId: 'New-Staff', displayName: '新人', role: 'member' });
     expect(res.loginId).toBe('new-staff');
     expect(res.temporaryPassword.length).toBeGreaterThanOrEqual(24);
     const doc = await operator('new-staff');
-    expect(doc).toMatchObject({ role: 'staff', active: true, mustChange: true, displayName: '新人' });
+    expect(doc).toMatchObject({ role: 'member', active: true, mustChange: true, displayName: '新人' });
     expect(doc.version).toBeGreaterThan(1_000_000_000_000); // 作成時刻（ミリ秒）から始まる
     expect(JSON.stringify(doc)).not.toContain(res.temporaryPassword);
     expect((await login('new-staff', res.temporaryPassword)).identity.mustChange).toBe(true);
     expect(await auditActions()).toEqual(['operator_create']);
   });
 
-  it('作成の制限: 同じ ID は不可。不正な ID・名前・ロールは不可。責任者は開発者・責任者を作れない', async () => {
-    await as('own', { op: 'createOperator', loginId: 'taro', displayName: '太郎', role: 'faculty' });
-    await expectReason(as('own', { op: 'createOperator', loginId: 'TARO', displayName: '太郎2', role: 'faculty' }), 'operatorExists');
-    for (const bad of [{ loginId: 'ab' }, { loginId: 'has space' }, { loginId: 'あいう' }, { displayName: '' }, { displayName: 'あ'.repeat(41) }, { role: 'boss' }]) {
-      await expectReason(as('own', { op: 'createOperator', loginId: 'valid-id', displayName: '名', role: 'staff', ...bad } as never), 'invalidInput');
+  it('作成の制限: 同じ ID は不可。不正な ID・名前・ロールは不可。運営責任者はシステム管理者・運営責任者を作れない', async () => {
+    await as('own', { op: 'createOperator', loginId: 'taro', displayName: '太郎', role: 'member' });
+    await expectReason(as('own', { op: 'createOperator', loginId: 'TARO', displayName: '太郎2', role: 'member' }), 'operatorExists');
+    for (const bad of [{ loginId: 'ab' }, { loginId: 'has space' }, { loginId: 'あいう' }, { displayName: '' }, { displayName: 'あ'.repeat(41) }, { role: 'boss' }, { role: 'faculty' }, { role: 'staff' }]) {
+      await expectReason(as('own', { op: 'createOperator', loginId: 'valid-id', displayName: '名', role: 'member', ...bad } as never), 'invalidInput');
     }
     await expectReason(as('own', { op: 'createOperator', loginId: 'big', displayName: '名', role: 'owner' }), 'forbidden');
     await expectReason(as('own', { op: 'createOperator', loginId: 'big', displayName: '名', role: 'developer' }), 'forbidden');
@@ -194,7 +204,7 @@ describe('アカウント管理', () => {
   });
 
   it('再発行・停止・再開は version を進めて、その人のログインを全部無効にする', async () => {
-    await seedOperator('taro', { role: 'faculty' });
+    await seedOperator('taro', { role: 'member' });
     const reset = await as<OperatorActionResponse>('own', { op: 'operatorAction', loginId: 'taro', action: 'reset' });
     expect(reset).toMatchObject({ mustChange: true, active: true });
     expect(reset.temporaryPassword).toBeTruthy();
@@ -215,27 +225,29 @@ describe('アカウント管理', () => {
   it('自分自身の停止・再発行・ロール変更はできない。管理できないロールの人も操作できない', async () => {
     await expectReason(as('own', { op: 'operatorAction', loginId: 'own', action: 'disable' }), 'selfOperation');
     await expectReason(as('own', { op: 'operatorAction', loginId: 'own', action: 'reset' }), 'selfOperation');
-    await expectReason(as('own', { op: 'setOperatorRole', loginId: 'own', role: 'staff' }), 'selfOperation');
-    // 責任者は開発者・責任者のアカウントを変えられない
+    await expectReason(as('own', { op: 'setOperatorRole', loginId: 'own', role: 'member' }), 'selfOperation');
+    // 運営責任者はシステム管理者・運営責任者のアカウントを変えられない
     await seedOperator('own2', { role: 'owner' });
     await expectReason(as('own', { op: 'operatorAction', loginId: 'dev', action: 'disable' }), 'forbidden');
     await expectReason(as('own', { op: 'operatorAction', loginId: 'own2', action: 'reset' }), 'forbidden');
-    await expectReason(as('own', { op: 'setOperatorRole', loginId: 'own2', role: 'staff' }), 'forbidden');
+    await expectReason(as('own', { op: 'setOperatorRole', loginId: 'own2', role: 'member' }), 'forbidden');
     await expectReason(as('own', { op: 'operatorAction', loginId: 'ghost', action: 'disable' }), 'operatorNotFound');
-    // 開発者は責任者を操作できる
+    // システム管理者は運営責任者を操作できる
     await as('dev', { op: 'operatorAction', loginId: 'own2', action: 'disable' });
   });
 
   it('ロール変更: 変更前・変更後のどちらも管理できる範囲に限る。変更すると再ログインになる', async () => {
-    await seedOperator('taro', { role: 'staff' });
-    await as('own', { op: 'setOperatorRole', loginId: 'taro', role: 'faculty' });
-    expect(await operator('taro')).toMatchObject({ role: 'faculty', version: 2 });
+    await seedOperator('taro', { role: 'faculty' as OperatorRole });
+    // 5段階だったころの教員を担当者に付け直す（読み替えでは同じでも、保存値を変える）
+    await as('own', { op: 'setOperatorRole', loginId: 'taro', role: 'member' });
+    expect(await operator('taro')).toMatchObject({ role: 'member', version: 2 });
     await expectReason(as('taro', { op: 'me' }), 'sessionExpired');
     await expectReason(as('own', { op: 'setOperatorRole', loginId: 'taro', role: 'owner' }), 'forbidden');
     // 同じロールへの変更は何もしない（version も進めない）
-    await as('own', { op: 'setOperatorRole', loginId: 'taro', role: 'faculty' });
+    await as('own', { op: 'setOperatorRole', loginId: 'taro', role: 'member' });
     expect((await operator('taro')).version).toBe(2);
-    expect(await auditActions()).toEqual(['operator_role_staff_to_faculty']);
+    await as('dev', { op: 'setOperatorRole', loginId: 'taro', role: 'owner' });
+    expect(await auditActions()).toEqual(['operator_role_faculty_to_member', 'operator_role_member_to_owner']);
   });
 
   it('一覧にはパスワードのハッシュを含めない', async () => {
@@ -250,7 +262,7 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
   beforeEach(async () => {
     await seedOperator('dev', { role: 'developer' });
     await seedOperator('own', { role: 'owner' });
-    await seedOperator('taro', { role: 'faculty', displayName: '太郎' });
+    await seedOperator('taro', { role: 'member', displayName: '太郎' });
   });
 
   it('名前の変更: version は上げず、ログインは維持される。監査に残る', async () => {
@@ -270,7 +282,7 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
     const res = await as<UpdateOperatorResponse>('own', { op: 'updateOperator', loginId: 'taro', newLoginId: 'Taro-New' });
     expect(res).toEqual({ loginId: 'taro-new', displayName: '太郎', idChanged: true });
     expect((await db.doc(paths.operator('taro')).get()).exists).toBe(false);
-    expect(await operator('taro-new')).toMatchObject({ loginId: 'taro-new', role: 'faculty', displayName: '太郎', version: 2, active: true });
+    expect(await operator('taro-new')).toMatchObject({ loginId: 'taro-new', role: 'member', displayName: '太郎', version: 2, active: true });
 
     await expectReason(login('taro', OPERATOR_PASSWORD), 'invalidCredentials');
     expect((await login('taro-new', OPERATOR_PASSWORD)).identity).toMatchObject({ loginId: 'taro-new', displayName: '太郎' });
@@ -284,7 +296,7 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
 
   it('ID の変更で空いた旧 ID を作り直しても、旧 ID の古いログインは通らない', async () => {
     await as('own', { op: 'updateOperator', loginId: 'taro', newLoginId: 'taro-new' });
-    await as('own', { op: 'createOperator', loginId: 'taro', displayName: '別の人', role: 'staff' });
+    await as('own', { op: 'createOperator', loginId: 'taro', displayName: '別の人', role: 'member' });
     await expectReason(as('taro', { op: 'me' }), 'sessionExpired'); // 改名前の taro のトークン（version 1）
   });
 
@@ -301,7 +313,7 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
     expect(await auditActions()).toEqual([]);
   });
 
-  it('責任者は自分を変えられる（名前も ID も）。ID を変えると自分のトークンは無効', async () => {
+  it('運営責任者は自分を変えられる（名前も ID も）。ID を変えると自分のトークンは無効', async () => {
     await as('own', { op: 'updateOperator', loginId: 'own', displayName: '新責任者' });
     expect(await operator('own')).toMatchObject({ displayName: '新責任者', version: 1 });
     const res = await as<UpdateOperatorResponse>('own', { op: 'updateOperator', loginId: 'own', newLoginId: 'owner-2' });
@@ -310,7 +322,7 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
     await expectReason(as('own', { op: 'me' }), 'sessionExpired');
   });
 
-  it('責任者は開発者・ほかの責任者を変えられない。開発者は全員と自分を変えられる', async () => {
+  it('運営責任者はシステム管理者・ほかの運営責任者を変えられない。システム管理者は全員と自分を変えられる', async () => {
     await seedOperator('own2', { role: 'owner' });
     await expectReason(as('own', { op: 'updateOperator', loginId: 'dev', displayName: 'x' }), 'forbidden');
     await expectReason(as('own', { op: 'updateOperator', loginId: 'own2', newLoginId: 'own3' }), 'forbidden');
@@ -320,10 +332,9 @@ describe('運営ID・表示名の変更（updateOperator）', () => {
     expect((await operator('own2')).displayName).toBe('別の責任者');
   });
 
-  it('教員・アンバサダー・スタッフの役割はこの操作自体ができない（自分に対しても）', async () => {
-    await seedOperator('amb', { role: 'ambassador' });
-    await seedOperator('stf', { role: 'staff' });
-    for (const id of ['taro', 'amb', 'stf']) {
+  it('担当者（5段階だったころの教員・アンバサダーも）はこの操作自体ができない（自分に対しても）', async () => {
+    await seedOperator('amb', { role: 'ambassador' as OperatorRole });
+    for (const id of ['taro', 'amb']) {
       await expectReason(as(id, { op: 'updateOperator', loginId: id, displayName: 'x' }), 'forbidden');
       await expectReason(as(id, { op: 'updateOperator', loginId: 'own', displayName: 'x' }), 'forbidden');
     }

@@ -1,27 +1,31 @@
-// 管理者（運営）アカウントのロールと権限。明学の質問箱（meigaku-question-box）の server/src/permissions.ts と同じ体系。
+// 管理者（運営）アカウントのロールと権限。3段階で、数字が大きいほど強い。
 // サーバー（functions/src/core/operators.ts）が判定の正本で、画面は表示を絞るためにだけ使う。
+// 学生スタッフ・教員スタッフはスタッフコードで入る別の画面（/staff）を使い、管理画面には入らない。
 //
-// | 操作                                   | 開発者 | 責任者     | 教員 | アンバサダー | スタッフ |
-// | 当日の確認（ダッシュボード・統計）     | ◯      | ◯          | ◯    | ◯            | ◯        |
-// | 受付の一時停止・列の設定               | ◯      | ◯          | ◯    | ◯            | ◯        |
-// | 開場・閉場・強制解除                   | ◯      | ◯          | ◯    | ◯            | －       |
-// | イベント・枠の作成と編集               | ◯      | ◯          | ◯    | ◯            | －       |
-// | コードの表示・再発行                   | ◯      | ◯          | ◯    | ◯            | －       |
-// | 学生ブースの列の操作（呼出〜終了・保留）| ◯      | ◯          | ◯    | ◯            | －       |
-// | アカウント管理                         | ◯ 全員 | ◯ 教員以下 | －   | －           | －       |
-// | 自分の運営ID・表示名の変更             | ◯      | ◯          | －   | －           | －       |
+// | 操作                                     | 3 システム管理者 | 2 運営責任者   | 1 担当者 |
+// | 当日の確認（ダッシュボード・統計）       | ◯                | ◯              | ◯        |
+// | 受付の一時停止・列の設定                 | ◯                | ◯              | ◯        |
+// | 開場・閉場・強制解除                     | ◯                | ◯              | ◯        |
+// | イベント・枠の作成と編集                 | ◯                | ◯              | ◯        |
+// | コードの表示・再発行                     | ◯                | ◯              | ◯        |
+// | 管理画面から列を操作（呼出〜終了・保留） | ◯                | ◯              | ◯        |
+// | ごみ箱を空にする                         | ◯                | ◯              | －       |
+// | アカウント管理                           | ◯ 全員           | ◯ 担当者だけ   | －       |
+// | 自分の運営ID・表示名の変更               | ◯                | ◯              | －       |
 import type { AdminOp } from './api.js';
 
-export const OPERATOR_ROLES = ['developer', 'owner', 'faculty', 'ambassador', 'staff'] as const;
+/** 強い順。developer＝システム管理者、owner＝運営責任者、member＝担当者 */
+export const OPERATOR_ROLES = ['developer', 'owner', 'member'] as const;
 export type OperatorRole = (typeof OPERATOR_ROLES)[number];
 
 export const ROLE_LABELS: Record<OperatorRole, string> = {
-  developer: '開発者',
-  owner: '責任者',
-  faculty: '教員',
-  ambassador: 'アンバサダー',
-  staff: 'スタッフ',
+  developer: 'システム管理者',
+  owner: '運営責任者',
+  member: '担当者',
 };
+
+/** 画面に出すレベル（3 が最も強い） */
+export const ROLE_LEVELS: Record<OperatorRole, 1 | 2 | 3> = { developer: 3, owner: 2, member: 1 };
 
 export type Permission =
   /** 当日の確認（ダッシュボード・統計） */
@@ -34,26 +38,34 @@ export type Permission =
   | 'event.manage'
   /** 入場コード・スタッフコードの表示と再発行 */
   | 'codes.manage'
-  /** 管理画面から学生ブースの列を操作する（呼出・開始・終了・保留・復帰） */
+  /** 管理画面から列を操作する（呼出・開始・終了・保留・復帰） */
   | 'queue.operate'
+  /** ごみ箱（削除済みのイベント）を空にする */
+  | 'trash.empty'
   /** アカウント管理 */
   | 'accounts.manage';
 
+const MEMBER: readonly Permission[] = ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'];
 const GRANTS: Record<OperatorRole, readonly Permission[]> = {
-  developer: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate', 'accounts.manage'],
-  owner: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate', 'accounts.manage'],
-  faculty: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'],
-  ambassador: ['event.view', 'event.toggle', 'event.operate', 'event.manage', 'codes.manage', 'queue.operate'],
-  staff: ['event.view', 'event.toggle'],
+  developer: [...MEMBER, 'trash.empty', 'accounts.manage'],
+  owner: [...MEMBER, 'trash.empty', 'accounts.manage'],
+  member: MEMBER,
 };
 
-/** 保存済みのロールを現行のロールに読み替える。不明な値は最も権限の弱いスタッフ */
-export function normalizeRole(role: unknown): OperatorRole {
-  return (OPERATOR_ROLES as readonly unknown[]).includes(role) ? (role as OperatorRole) : 'staff';
+/**
+ * 保存済みのロールを現行のロールに読み替える。
+ * 5段階だったころの教員（faculty）・アンバサダー（ambassador）は担当者。
+ * スタッフ（staff）と不明な値は null（管理画面に入れない。ロールを付け直すと使える）
+ */
+export function normalizeRole(role: unknown): OperatorRole | null {
+  if ((OPERATOR_ROLES as readonly unknown[]).includes(role)) return role as OperatorRole;
+  if (role === 'faculty' || role === 'ambassador') return 'member';
+  return null;
 }
 
 export function can(role: unknown, permission: Permission): boolean {
-  return GRANTS[normalizeRole(role)].includes(permission);
+  const r = normalizeRole(role);
+  return r !== null && GRANTS[r].includes(permission);
 }
 
 /** そのロールの人が作成・再発行・利用停止・ロール変更できるアカウントのロール */
@@ -62,7 +74,7 @@ export function manageableRoles(role: unknown): OperatorRole[] {
     case 'developer':
       return [...OPERATOR_ROLES];
     case 'owner':
-      return ['faculty', 'ambassador', 'staff'];
+      return ['member'];
     default:
       return [];
   }
@@ -95,6 +107,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   operatorAction: 'accounts.manage',
   setOperatorRole: 'accounts.manage',
   updateOperator: 'accounts.manage',
+  emptyTrash: 'trash.empty',
 };
 
 /** ログインの有効期間（質問箱と同じ8時間・延長なし）。ルール（firestore.rules）の 28800 と同じ値 */

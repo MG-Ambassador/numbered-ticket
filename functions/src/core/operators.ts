@@ -47,8 +47,16 @@ export function operatorUid(loginId: string): string {
   return `${CUSTOM_TOKEN_UID_PREFIX}${loginId}`;
 }
 
+/**
+ * 一覧や権限の範囲の判定に使うロール。管理画面に入れない古いロール（スタッフ）は担当者として扱う
+ * （一覧では利用停止中として見え、ロールを付け直すか再開すると担当者として使える）
+ */
+function listedRole(role: unknown): OperatorRole {
+  return normalizeRole(role) ?? 'member';
+}
+
 function identityOf(op: OperatorDoc): OperatorIdentity {
-  return { loginId: op.loginId, displayName: op.displayName, role: normalizeRole(op.role), mustChange: op.mustChange === true };
+  return { loginId: op.loginId, displayName: op.displayName, role: listedRole(op.role), mustChange: op.mustChange === true };
 }
 
 async function issueToken(deps: Deps, op: OperatorDoc): Promise<string> {
@@ -93,7 +101,7 @@ export async function operatorLogin(deps: Deps, caller: Caller | null, req: Oper
 
   const operator = outcome.operator;
   const valid = await verifyPassword(req.password, operator?.passwordHash);
-  if (!valid || !loginId || !operator || operator.active !== true) fail('unauthenticated', 'invalidCredentials');
+  if (!valid || !loginId || !operator || operator.active !== true || normalizeRole(operator.role) === null) fail('unauthenticated', 'invalidCredentials');
   return { token: await issueToken(deps, operator), identity: identityOf(operator) };
 }
 
@@ -119,6 +127,7 @@ export async function authorizeOperator(deps: Deps, caller: Caller | null, op: A
 
   if (operator.mustChange === true && op !== 'me' && op !== 'changePassword') fail('permission-denied', 'passwordChangeRequired');
   const role = normalizeRole(operator.role);
+  if (role === null) fail('permission-denied', 'forbidden');
   const needed = ADMIN_OP_PERMISSIONS[op];
   if (needed === undefined) fail('invalid-argument', 'invalidInput');
   if (needed !== null && !can(role, needed)) fail('permission-denied', 'forbidden');
@@ -167,7 +176,7 @@ export async function listOperators(deps: Deps): Promise<OperatorSummary[]> {
   const snap = await deps.db.collection(paths.operators).get();
   return snap.docs
     .map((d) => d.data() as OperatorDoc)
-    .map((o) => ({ loginId: o.loginId, displayName: o.displayName, role: normalizeRole(o.role), active: o.active === true, mustChange: o.mustChange === true }))
+    .map((o) => ({ loginId: o.loginId, displayName: o.displayName, role: listedRole(o.role), active: o.active === true && normalizeRole(o.role) !== null, mustChange: o.mustChange === true }))
     .sort((a, b) => a.loginId.localeCompare(b.loginId));
 }
 
@@ -232,12 +241,16 @@ export async function operatorAction(
     const snap = await tx.get(ref);
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
-    if (!manageableRoles(ctx.role).includes(normalizeRole(current.role))) fail('permission-denied', 'forbidden');
+    if (!manageableRoles(ctx.role).includes(listedRole(current.role))) fail('permission-denied', 'forbidden');
     const version = current.version + 1;
     const patch: Partial<OperatorDoc> = { version, updatedAt: Timestamp.fromDate(now) };
     if (req.action === 'reset') Object.assign(patch, { passwordHash, mustChange: true });
     if (req.action === 'disable') patch.active = false;
-    if (req.action === 'enable') patch.active = true;
+    if (req.action === 'enable') {
+      patch.active = true;
+      // 管理画面に入れない古いロールのまま再開したら、担当者にする
+      if (normalizeRole(current.role) === null) patch.role = 'member';
+    }
     tx.update(ref, patch);
     tx.set(auditRef(db), auditDoc(ctx.loginId, `operator_${req.action}`, loginId, version, now));
     return { ...current, ...patch } as OperatorDoc;
@@ -265,19 +278,19 @@ export async function setOperatorRole(
     const snap = await tx.get(ref);
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
-    const currentRole = normalizeRole(current.role);
+    const currentRole = listedRole(current.role);
     if (!allowed.includes(currentRole)) fail('permission-denied', 'forbidden');
-    if (currentRole === role) return;
+    if (current.role === role) return;
     const version = current.version + 1;
     tx.update(ref, { role, version, updatedAt: Timestamp.fromDate(now) });
-    tx.set(auditRef(db), auditDoc(ctx.loginId, `operator_role_${currentRole}_to_${role}`, loginId, version, now));
+    tx.set(auditRef(db), auditDoc(ctx.loginId, `operator_role_${String(current.role)}_to_${role}`, loginId, version, now));
   });
   return { loginId, role };
 }
 
 /**
  * 運営ID・表示名の変更。
- * - 権限: 自分自身は（責任者以上＝accounts.manage を持つ人）ID・名前とも可。他人は manageableRoles に対象のロールが含まれるときだけ
+ * - 権限: 自分自身は（運営責任者以上＝accounts.manage を持つ人）ID・名前とも可。他人は manageableRoles に対象のロールが含まれるときだけ
  * - 名前: version は上げない（ログインは維持）
  * - ID: operators のドキュメント ID が loginId なので、新 ID のドキュメントを作って旧を消す（version+1）。
  *   カスタムトークンの uid・クレームは旧 ID なので、旧 ID のログインはすべて無効になる（本人は新 ID で再ログイン）。
@@ -308,7 +321,7 @@ export async function updateOperator(
     const taken = newRef ? await tx.get(newRef) : null;
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
-    if (!self && !allowed.includes(normalizeRole(current.role))) fail('permission-denied', 'forbidden');
+    if (!self && !allowed.includes(listedRole(current.role))) fail('permission-denied', 'forbidden');
     if (taken?.exists) fail('already-exists', 'loginIdTaken');
 
     const nameChanged = displayName !== null && displayName !== current.displayName;

@@ -12,15 +12,16 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
   --bg: light-dark(#f7f5f0, #1a1917); --raised: light-dark(#fdfcf9, #23211e); --sunk: light-dark(#efebe3, #141311); --hi: light-dark(#e9e4d9, #2d2a26);
   --rule: light-dark(#ddd6c9, #3a3631); --rule2: light-dark(#8f877a, #7d7569); --ink: light-dark(#232121, #ece8e0); --soft: light-dark(#5e584e, #b3ab9e);
   --acc: #e6e67a; --on-acc: #232121; --sec: light-dark(#e8e6d3, #3a3826); --on-sec: light-dark(#3b3a22, #e6e4c4);
-  --ok: light-dark(#2f7a4d, #7fcf9c); --ok-w: light-dark(#e3f1e7, #1d3326); --warn: light-dark(#9a6a00, #e8c26a); --warn-w: light-dark(#f6ecd2, #3a3018);
-  --bad: light-dark(#b3261e, #f2a59f); --bad-w: light-dark(#f8e1de, #3d1f1c); --info: light-dark(#2f5fb3, #9dbcf2); --info-w: light-dark(#e2eaf7, #1d2a40);
-  --focus: light-dark(#2f5fb3, #9dbcf2);
+  --ok: light-dark(#2f6b4a, #7fcf9c); --ok-w: light-dark(#e4efe7, #1d3326); --warn: light-dark(#8a5a00, #e8c26a); --warn-w: light-dark(#f6ecd6, #3a3018);
+  --bad: light-dark(#a8322a, #f2a59f); --bad-w: light-dark(#f6e3e0, #3d1f1c); --info: light-dark(#2f5a8a, #9dbcf2); --info-w: light-dark(#e3eaf3, #1d2a40);
+  /* Shirokane には副色がないので、フォーカスの輪は墨の 3px（M3 の指示からの逸脱として記録） */
+  --focus: var(--ink);
   --sp-fast: linear(0, .075, .249, .458, .659, .827, .952, 1.034, 1.078, 1.094, 1.091, 1.076, 1.056, 1.037, 1.02, 1.007, .998, .993, .991, .991, .992, .994, .996, .998, 1);
   --sp-def: linear(0, .052, .17, .316, .464, .598, .712, .804, .875, .927, .964, .988, 1.003, 1.011, 1.014, 1.015, 1.014, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1.002, 1);
   --sp-fx: linear(0, .058, .18, .321, .455, .573, .671, .75, .812, .86, .897, .924, .945, .96, .971, .979, .985, .989, .992, .994, .996, .997, .998, .999, 1);
   --tf: 360ms; --td: 440ms; --ef: 160ms; --ed: 240ms; --es: 340ms;
   background: var(--bg); color: var(--ink);
-  font: 400 14px/20px "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif; letter-spacing: 0;
+  font: 400 14px/20px "Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif; letter-spacing: 0.02em;
   display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100dvh; overflow-x: clip;
 }
 .adm * { min-width: 0; }
@@ -203,7 +204,22 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm .bi.plain { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; }
 .adm .detail { position: sticky; top: 24px; }
 .adm .cur { position: relative; overflow: hidden; background: var(--bg); border-radius: 20px; padding: 24px; margin: 16px 0; display: grid; gap: 8px; border: 1px solid var(--rule); justify-items: start; }
-.adm .cur.calling { border: 2px solid var(--ink); }
+.adm .cur.calling { border: 2px solid var(--acc); background: var(--acc); color: var(--on-acc); }
+.adm .cur.calling .soft { color: #4a4637; }
+/* 黄の上の主ボタンは墨、墨の上の主ボタンは黄（スタッフの画面と同じ） */
+.adm .cur.calling .fab:not(:disabled) { background: var(--on-acc); color: #fdfcf9; }
+.adm .cur.talk { background: light-dark(#232121, #ece8e0); border-color: transparent; color: light-dark(#fdfcf9, #1a1917); }
+.adm .cur.talk .soft { color: light-dark(#d9d4ca, #5e584e); }
+.adm .cur.talk .memo { background: rgba(253, 252, 249, .1); }
+.adm .cur.talk .warn-text { color: var(--acc); }
+/* 状態の色（スタッフの画面と同じ）: 呼出中＝菜の花の黄、相談中＝墨 */
+.adm .tile.s-calling, .adm .bi.s-calling { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.adm .tile.s-calling .soft, .adm .bi.s-calling .soft { color: #4a4637; }
+.adm button.tile.s-calling:hover, .adm .bi.s-calling:hover { background: #dede6a; }
+.adm .tile.s-talk, .adm .bi.s-talk { background: light-dark(#232121, #ece8e0); border-color: light-dark(#232121, #ece8e0); color: light-dark(#fdfcf9, #1a1917); }
+.adm .tile.s-talk .soft, .adm .bi.s-talk .soft { color: light-dark(#d9d4ca, #5e584e); }
+.adm button.tile.s-talk:hover, .adm .bi.s-talk:hover { background: light-dark(#3d3a37, #d9d4ca); }
+.adm .bi.s-calling[aria-current="true"], .adm .bi.s-talk[aria-current="true"] { box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 2px var(--raised); }
 .adm .mseg { display: inline-flex; border: 1px solid var(--rule2); border-radius: 9999px; overflow: hidden; }
 .adm .mseg button { all: unset; box-sizing: border-box; cursor: pointer; min-height: 48px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; line-height: 20px; transition: background-color var(--ef) var(--sp-fx); }
 .adm .mseg button + button { border-left: 1px solid var(--rule2); }
@@ -447,3 +463,10 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
   .adm .rrow-open { grid-template-columns: auto minmax(0, 1fr); }
   .adm .rrow-open .rstate { grid-column: 2; justify-self: start; }
 }
+
+/* ---- ごみ箱・ロール ---- */
+.adm .trash-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 16px; background: var(--sunk); }
+.adm .trash-bar .grow { flex: 1; min-width: 200px; }
+.adm .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.adm .rcard { display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--rule); }
+.adm .rcard.mine { background: light-dark(#f4f4cf, #3a3826); border-color: var(--ink); }

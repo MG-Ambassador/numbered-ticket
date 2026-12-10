@@ -496,7 +496,7 @@ function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: 
   const waiting = x.waiting.length;
   const who = x.serving ? `${ticketNo(x.serving.number)} ${callName ? `${callName}さん` : ''}`.trim() : x.operator === 'none' ? '—' : '待機中';
   return (
-    <button className="tile" onClick={onOpen} aria-label={`${x.no} ${x.name}、${OPERATOR_LABELS[x.operator]}、待ち${waiting}組`}>
+    <button className={`tile s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${OPERATOR_LABELS[x.operator]}、待ち${waiting}組`}>
       <div className="r">
         <span className="tm">{x.no}</span>
         <span className="bm">{x.name}</span>

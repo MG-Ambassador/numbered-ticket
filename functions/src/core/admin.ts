@@ -15,12 +15,14 @@ import {
   type CallNextResponse,
   type CreateEventResponse,
   type DashboardResponse,
+  type EmptyTrashResponse,
   type EventDoc,
   type EventKind,
   type EventSettings,
   type FacultyProfile,
   type FacultySlotDoc,
   type ImportSlotsResponse,
+  type OperatorAuditDoc,
   type PreviewStatsResponse,
   type QueueDoc,
   type SecretCodesDoc,
@@ -658,6 +660,27 @@ async function previewStats(deps: Deps, eid: string): Promise<PreviewStatsRespon
 }
 
 // ---------------------------------------------------------------------------
+// ごみ箱を空にする
+// ---------------------------------------------------------------------------
+
+/**
+ * 削除済み（purged）のイベントを、残っている統計ごと完全に消す。
+ * purged のイベントは閉場＋1時間の削除で整理券などはもう消えていて、残りは event と stats だけ。
+ * 操作の記録はイベントごと消えるので、運営アカウントの記録（operatorAudit）に残す
+ */
+async function emptyTrash(deps: Deps, ctx: operators.OperatorContext): Promise<EmptyTrashResponse> {
+  const { db } = deps;
+  const now = deps.now();
+  const snap = await db.collection('events').where('state', '==', 'purged').get();
+  for (const d of snap.docs) {
+    await db.recursiveDelete(d.ref);
+    const log: OperatorAuditDoc = { at: Timestamp.fromDate(now), actor: ctx.loginId, action: 'event_trash_delete', target: d.id, version: 0 };
+    await db.collection(paths.operatorAudit).add(log);
+  }
+  return { deleted: snap.size };
+}
+
+// ---------------------------------------------------------------------------
 
 export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest): Promise<unknown> {
   if (!req || typeof req !== 'object' || typeof req.op !== 'string') fail('invalid-argument', 'invalidInput');
@@ -686,6 +709,8 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
       return updateEvent(deps, me, eidOf(req), req.settings);
     case 'setEventFolder':
       return setEventFolder(deps, me, eidOf(req), req.folder);
+    case 'emptyTrash':
+      return emptyTrash(deps, ctx);
     case 'viewCodes':
       return viewCodes(deps, me, eidOf(req));
     case 'reissueCode':

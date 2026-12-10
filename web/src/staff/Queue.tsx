@@ -1,4 +1,6 @@
-// スタッフの列の操作（S-03〜S-09）
+// スタッフの列の操作（S-03〜S-09）。
+// 学生スタッフはスマートフォン、教員スタッフはブースの PC で使う。どちらも「いまやることは大きなボタン1つ」で、
+// 段階ごとに画面の色が変わる（呼ぶ＝紙、迎える＝菜の花の黄、相談中＝墨に反転）。幅が広い画面では右に列とメモを出す。
 import { useEffect, useRef, useState } from 'react';
 import { collection, query, where } from 'firebase/firestore';
 import {
@@ -14,6 +16,7 @@ import {
   type ServingEntry,
   type SetQueueLimitRequest,
   type SetSlotPausedRequest,
+  type SkippedEntry,
   type SlotDoc,
   type TicketDoc,
   type TicketRequest,
@@ -22,10 +25,11 @@ import { call, errorMessage } from '../lib/api';
 import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Header, Icon, Loading, Notice, Switch } from '../ui';
 import type { StaffContext } from './StaffApp';
+import './staff.css';
 
-/** S-06: 完了・保留は5秒待ってから送る */
+/** S-06: 完了・保留は5秒待ってから送る（そのあいだに取り消せる。ほかの場所を押すとすぐ送る） */
 const UNDO_MS = 5000;
-/** S-04: 呼出3分超で口頭呼出を促す、相談15分超で注意色 */
+/** S-04: 呼出3分超で口頭呼出を促す、相談15分超で区切りを促す */
 const CALL_WARN_MS = 3 * 60_000;
 const CONSULT_WARN_MS = 15 * 60_000;
 /** 教員相談の列は長いので、先頭から何組まで出すか */
@@ -38,6 +42,8 @@ interface Pending {
   number: number;
   until: number;
 }
+type Phase = 'idle' | 'calling' | 'serving' | 'done';
+type Sheet = 'queue' | 'settings' | null;
 
 export function Queue({ ctx }: { ctx: StaffContext }) {
   const { c, eid, uid, role, event, staff } = ctx;
@@ -54,12 +60,15 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
     `tickets:${eid}:${slotId}`,
   );
   const now = useNow(500);
-  const [openRow, setOpenRow] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const [holdSel, setHoldSel] = useState<string | null>(null);
+  const [returned, setReturned] = useState<Record<string, true>>({});
   const pendingRef = useRef<Pending | null>(null);
   pendingRef.current = pending;
+  const primaryRef = useRef<() => void>(() => {});
 
   async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
     setBusy(true);
@@ -79,6 +88,13 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
     const name = p.kind === 'complete' ? FUNCTION_NAMES.completeConsult : FUNCTION_NAMES.skipTicket;
     void run(() => call<TicketRequest>(c.functions, name, { ticketId: p.ticketId }));
   }
+  /** 取り消しの帯以外を押したら、待たずに送って次へ進む */
+  function commitNow() {
+    const p = pendingRef.current;
+    if (!p) return;
+    setPending(null);
+    send(p);
+  }
   useEffect(() => {
     if (!pending) return;
     const id = setTimeout(() => {
@@ -93,8 +109,20 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
       if (pendingRef.current) send(pendingRef.current);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  [],
   );
+  // PC: 何も選んでいないときの Enter で大きなボタンを押す
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const t = document.activeElement;
+      if (t && t !== document.body) return;
+      e.preventDefault();
+      primaryRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   if (slot.status === 'loading' || queue.status === 'loading') return <Loading />;
   const s = slot.status === 'ok' ? slot.data : null;
@@ -117,77 +145,312 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
 
   const byId = new Map<string, Ticket>(tickets.status === 'ok' ? tickets.data.map((t) => [t.id, t]) : []);
   const bs = board.status === 'ok' ? board.data?.slots[slotId] : undefined;
-  // 自分が対応中の1組。staffUid が null なのは前の担当が強制解除された整理券で、引き継げる
+  // 自分が対応中の1組。staffUid が null なのは前の担当が強制解除された（管理画面で呼んだ）整理券で、引き継げる
   const current: ServingEntry | undefined =
-    q.serving.find((e) => e.staffUid === uid) ??
-    q.serving.find((e) => e.staffUid === null && (!isFaculty || e.booth === myBooth));
+    q.serving.find((e) => e.staffUid === uid) ?? q.serving.find((e) => e.staffUid === null && (!isFaculty || e.booth === myBooth));
   const curTicket = current ? byId.get(current.ticketId) : undefined;
-  const skipped = q.skipped.filter((e) => !isFaculty || byId.get(e.ticketId)?.booth === myBooth);
+  // 保留中の方。教員相談は、自分のブースに呼んだ方だけ（来場者はそのブースへ戻ってくる）
+  const holds = q.skipped.filter((e) => !isFaculty || byId.get(e.ticketId)?.booth === myBooth).sort((a, b) => a.number - b.number);
   const range = isFaculty ? DEFAULTS.facultyQueueLimit : DEFAULTS.studentQueueLimit;
-  const shownWaiting = isFaculty ? q.waiting.slice(0, FACULTY_ROWS) : q.waiting;
   const open = event.state === 'open';
+  const next = q.waiting[0];
+  const nextTicket = next ? byId.get(next.ticketId) : undefined;
+
+  const phase: Phase =
+    pending?.kind === 'complete' ? 'done' : !current || pending?.kind === 'skip' ? 'idle' : current.state === 'calling' ? 'calling' : 'serving';
+  const elapsed = current ? now - current.since.toMillis() : 0;
+  const callLate = phase === 'calling' && elapsed > CALL_WARN_MS;
+  const over = phase === 'serving' && elapsed > CONSULT_WARN_MS;
 
   const pauseText =
-    bs?.status === 'paused'
-      ? bs.pauseReason === 'global'
-        ? '会場全体の受付停止'
-        : bs.pauseReason === 'limit'
-          ? '上限に到達'
-          : '担当の停止'
-      : null;
+    bs?.status === 'paused' ? (bs.pauseReason === 'global' ? '会場全体の受付停止中' : bs.pauseReason === 'limit' ? '上限に達したため受付停止中' : '新しい受付を停止中') : null;
+  const statusLine = `${!open ? '開場前' : pauseText ?? '受付中'} · 上限 ${s.queueLimit}組`;
+  const title = s.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}` : `教員相談 · ブース ${myBooth ?? ''}`;
+  const whereTo = s.kind === 'student' ? (s.location ? `ブース ${s.location}` : 'ブース') : `ブース ${myBooth ?? ''}`;
+  const nameOf = (t: Ticket | undefined) => (t ? `${t.callName}さん` : '');
+  const themesOf = (t: Ticket | undefined) => (t && t.themes.length ? t.themes.join('・') : 'テーマの回答なし');
 
-  return (
-    <>
-      <main className="page with-bar">
-        <Header eyebrow="スタッフ · STAFF" />
-        <div className="col" style={{ gap: 2 }}>
-          <span className="label">担当</span>
-          <span className="hl">
-            {s.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}` : `教員相談 · ブース ${myBooth}`}
-          </span>
-        </div>
-        {!open && (
-          <Notice kind="info" icon="clock">
-            開場前です。開場するとお呼び出しができます。
-          </Notice>
-        )}
-        {error && (
-          <Notice kind="danger" icon="alert" onClose={() => setError(null)}>
-            {error}
-          </Notice>
-        )}
+  const callNext = () => void run(() => call<undefined, CallNextResponse>(c.functions, FUNCTION_NAMES.callNext));
+  const start = (ticketId: string) => void run(() => call<TicketRequest>(c.functions, FUNCTION_NAMES.startConsult, { ticketId }));
+  const primary = () => {
+    if (busy || pending) return;
+    if (phase === 'idle') {
+      if (open && next) callNext();
+    } else if (phase === 'calling' && current) start(current.ticketId);
+    else if (phase === 'serving' && current) setPending({ kind: 'complete', ticketId: current.ticketId, number: current.number, until: Date.now() + UNDO_MS });
+  };
+  primaryRef.current = sheet || holdSel ? () => {} : primary;
+  const hold = () => {
+    if (!current || busy || pending) return;
+    setPending({ kind: 'skip', ticketId: current.ticketId, number: current.number, until: Date.now() + UNDO_MS });
+  };
 
-        {isFaculty ? (
-          <>
-        <div className="panel">
-          <div>
-            <span>列の上限{isFaculty ? '（全学）' : ''}</span>
-            <span className="row" style={{ gap: 10 }}>
-              <button
-                className="icon-btn"
-                aria-label={`上限を${range.step}減らす`}
-                disabled={busy || s.queueLimit <= range.min}
-                onClick={() => void run(() => call<SetQueueLimitRequest>(c.functions, FUNCTION_NAMES.setQueueLimit, { queueLimit: s.queueLimit - range.step }))}
-              >
-                <Icon name="minus" />
-              </button>
-              <span className="num center" style={{ minWidth: 56 }}>
-                <b className="big">{s.queueLimit}</b>
-                <span className="small"> 組</span>
+  // ---- 保留から戻られた方 ----
+  const sel = holds.find((h) => h.ticketId === holdSel) ?? null;
+  const selTicket = sel ? byId.get(sel.ticketId) : undefined;
+  // すぐ始められるのは、対応中がなく、戻られた方が列の誰よりも先に発券していたときだけ（番号の小さい順は崩さない）
+  const canStartNow = !!sel && phase === 'idle' && !pending && open && (!next || sel.number < next.number);
+  const returnTicket = async (h: SkippedEntry) => {
+    await call<TicketRequest>(c.functions, FUNCTION_NAMES.returnTicket, { ticketId: h.ticketId });
+    setReturned((r) => ({ ...r, [h.ticketId]: true }));
+  };
+  const backToQueue = (h: SkippedEntry) => {
+    setHoldSel(null);
+    void run(() => returnTicket(h));
+  };
+  const startNow = (h: SkippedEntry) => {
+    setHoldSel(null);
+    void run(async () => {
+      await returnTicket(h);
+      const res = await call<undefined, CallNextResponse>(c.functions, FUNCTION_NAMES.callNext);
+      // ほかのブースが先に呼んでいたら、呼んだ方（列の先頭）のまま迎える画面にする
+      if (res.ticketId === h.ticketId) await call<TicketRequest>(c.functions, FUNCTION_NAMES.startConsult, { ticketId: h.ticketId });
+      else setError(`No.${h.number} さんはほかのブースが先にお呼びしました。いまは No.${res.number} さんをお呼びしています。`);
+    });
+  };
+
+  // ---- 表示 ----
+  const shown = phase === 'calling' || phase === 'serving' ? curTicket : phase === 'idle' ? nextTicket : undefined;
+  const shownNo = phase === 'calling' || phase === 'serving' ? current?.number : next?.number;
+  const steps = ['呼ぶ', '迎える', '相談する'];
+  const stepIdx = phase === 'idle' ? 0 : phase === 'calling' ? 1 : 2;
+  const waitingRows = isFaculty ? q.waiting.slice(0, FACULTY_ROWS) : q.waiting;
+  const otherBooths = isFaculty ? boothsOf(q, s, myBooth) : [];
+
+  const queueList = (
+    <div className="stf-list">
+      {holds.map((h) => {
+        const t = byId.get(h.ticketId);
+        const left = h.returnDeadline.toMillis() - now;
+        return (
+          <div key={h.ticketId} className="stf-holdrow">
+            <span className="grow col">
+              <span>
+                <b className="num">No.{h.number}</b> {nameOf(t)}
               </span>
-              <button
-                className="icon-btn"
-                aria-label={`上限を${range.step}増やす`}
-                disabled={busy || s.queueLimit >= range.max}
-                onClick={() => void run(() => call<SetQueueLimitRequest>(c.functions, FUNCTION_NAMES.setQueueLimit, { queueLimit: s.queueLimit + range.step }))}
-              >
-                <Icon name="plus" />
-              </button>
+              <span className="stf-holdmeta">保留中 · {left > 0 ? `あと ${formatDuration(left)} で無効になります` : '期限が過ぎました'}</span>
+            </span>
+            <button className="stf-pillbtn" disabled={left <= 0} onClick={() => { setSheet(null); setHoldSel(h.ticketId); }}>
+              戻られた
+            </button>
+          </div>
+        );
+      })}
+      {q.waiting.length === 0 && holds.length === 0 && <p className="small p">お待ちの方はいません。</p>}
+      {waitingRows.map((e) => {
+        const t = byId.get(e.ticketId);
+        return (
+          <div key={e.ticketId} className="stf-qrow">
+            <span className="stf-qno num">No.{e.number}</span>
+            <span className="grow col">
+              <span>
+                {nameOf(t)} <span className="stf-qsub">{t?.grade ?? '学年の回答なし'}{returned[e.ticketId] ? ' · 保留から' : ''}</span>
+              </span>
+              <span className="stf-qsub">
+                {themesOf(t)}
+                {t?.memo ? `「${t.memo}」` : ''}
+              </span>
             </span>
           </div>
-          <hr />
+        );
+      })}
+      {q.waiting.length > waitingRows.length && <p className="small p">ほか {q.waiting.length - waitingRows.length}組（全学の教員相談の列）</p>}
+    </div>
+  );
+
+  return (
+    <div className={`stf ph-${phase}${over ? ' over' : ''}`}>
+      <section className="stf-stage" aria-label="いまの操作">
+        <header className="stf-head">
+          <img src={phase === 'serving' ? '/brand/mg-symbol-white.svg' : '/brand/mg-symbol.svg'} alt="明治学院大学" height={28} />
+          <div className="grow col">
+            <span className="stf-title">{title}</span>
+            <span className="stf-status">{statusLine}</span>
+          </div>
+          <button className="stf-icon" aria-label="列の設定" onClick={() => setSheet('settings')}>
+            <Icon name="sliders" size={22} />
+          </button>
+        </header>
+        <ol className="stf-steps" aria-label="操作の段階">
+          {steps.map((l, i) => (
+            <li key={l} className={`${i <= stepIdx && phase !== 'done' ? 'on' : ''}${i === stepIdx ? ' cur' : ''}`} aria-current={i === stepIdx ? 'step' : undefined}>
+              <i />
+              {l}
+            </li>
+          ))}
+        </ol>
+        {error && (
+          <div className="stf-error">
+            <Notice kind="danger" icon="alert" onClose={() => setError(null)}>
+              {error}
+            </Notice>
+          </div>
+        )}
+
+        <main className="stf-main" aria-live="polite">
+          {phase === 'done' ? (
+            <>
+              <div className="stf-seal" aria-hidden="true">
+                完了
+              </div>
+              <p className="stf-done-t">おつかれさまでした</p>
+              <p className="stf-done-p">No.{pending?.number} の相談を終えました。画面のどこかを押すと、次の方を呼ぶ画面に進みます。</p>
+            </>
+          ) : (
+            <>
+              <span className="stf-eyebrow">
+                {phase === 'idle' ? (next ? '次にお呼びする方 · NEXT' : 'お待ちの方はいません') : phase === 'calling' ? '呼出中 · CALLING' : '相談中 · IN SESSION'}
+              </span>
+              {phase === 'serving' ? (
+                <>
+                  <span className="stf-big num">{formatDuration(elapsed)}</span>
+                  <span className="stf-sub1">
+                    No.{current?.number} · {nameOf(curTicket)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="stf-big num">{shownNo ? `No.${shownNo}` : '—'}</span>
+                  <span className="stf-name">
+                    {nameOf(shown)}
+                    {phase === 'idle' && next && returned[next.ticketId] ? '（保留から）' : ''}
+                  </span>
+                  <span className="stf-sub2">
+                    {phase === 'idle'
+                      ? next
+                        ? !open
+                          ? '開場するとお呼びできます'
+                          : `${shown?.grade ?? '学年の回答なし'} · 押すと来場者の画面に「${whereTo} へお越しください」と届きます`
+                        : '整理券が発券されると、ここに出ます'
+                      : `呼出から ${formatDuration(elapsed)} · ${whereTo} へご案内中${curTicket?.arrivingAt ? ' · 向かっています' : ''}`}
+                  </span>
+                </>
+              )}
+              {shown && (
+                <div className="stf-memo">
+                  <span className="stf-memo-h">聞きたいこと · MEMO</span>
+                  <p>
+                    {shown.grade ?? '学年の回答なし'} · {themesOf(shown)}
+                  </p>
+                  <p className="soft">{shown.memo ? `「${shown.memo}」` : 'メモはありません'}</p>
+                </div>
+              )}
+              {(callLate || over) && (
+                <div className={`stf-warn${over ? ' strong' : ''}`}>
+                  <Icon name="clock" size={20} />
+                  {over ? '15分を過ぎました。区切りをお願いします' : '3分たちました。口頭でも呼んでください'}
+                </div>
+              )}
+            </>
+          )}
+        </main>
+
+        <footer className="stf-foot">
+          {phase !== 'done' && (
+            <>
+              {phase === 'idle' &&
+                holds.map((h) => {
+                  const left = h.returnDeadline.toMillis() - now;
+                  if (left <= 0) return null;
+                  return (
+                    <button key={h.ticketId} className="stf-holdp" onClick={() => setHoldSel(h.ticketId)}>
+                      <Icon name="pause" size={20} />
+                      <span className="grow">
+                        保留中 No.{h.number} {nameOf(byId.get(h.ticketId))} · あと {formatDuration(left)}
+                      </span>
+                      <span>戻られたら ›</span>
+                    </button>
+                  );
+                })}
+              <button className="stf-go" onClick={primary} disabled={busy || (phase === 'idle' && (!open || !next))}>
+                {phase === 'idle' ? '次の方を呼ぶ' : phase === 'calling' ? '来ました・相談を始める' : '相談を終える'}
+                <kbd>Enter</kbd>
+              </button>
+              <div className="stf-foot-row">
+                <button className="stf-q stf-phone-only" onClick={() => setSheet('queue')}>
+                  <Icon name="users" size={20} />
+                  お待ち {q.waiting.length}組{holds.length > 0 ? ` · 保留 ${holds.length}` : ''}
+                </button>
+                {(phase === 'calling' || phase === 'serving') && (
+                  <button className="stf-q stf-u" onClick={hold} disabled={busy}>
+                    {phase === 'calling' ? 'いらっしゃらない（保留にする）' : '保留にする'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {pending && (
+            <div className="stf-undo" role="status">
+              <span className="grow">
+                {pending.kind === 'complete' ? '間違えて押したときは' : `No.${pending.number} を保留にしました`}
+              </span>
+              <button onClick={() => setPending(null)}>
+                <Icon name="undo" size={20} />
+                取り消す
+              </button>
+              <i style={{ width: `${Math.max(0, ((pending.until - now) / UNDO_MS) * 100)}%` }} />
+            </div>
+          )}
+        </footer>
+        {pending && <button className="stf-skip" aria-label="取り消さずに次へ進む" onClick={commitNow} />}
+      </section>
+
+      <aside className="stf-aside" aria-label="列とメモ">
+        <div className="between">
+          <h2 className="stf-h2">{isFaculty ? 'お待ちの方（全学で共通）' : 'お待ちの方'}</h2>
+          <span className="small">
+            <b className="stf-count num">{q.waiting.length}</b> 組 / 上限 {s.queueLimit}
+          </span>
+        </div>
+        {queueList}
+        {isFaculty && otherBooths.length > 0 && (
           <div>
-            <span>新しい受付を一時停止する</span>
+            <h2 className="stf-h2">ブース</h2>
+            <div className="stf-booths">
+              {otherBooths.map((b) => (
+                <div key={b.id} className={`stf-booth b-${b.state}`}>
+                  <b>
+                    {b.id}
+                    {b.mine ? ' 自分' : ''}
+                  </b>
+                  <span>{b.state === 'calling' ? '呼出中' : b.state === 'serving' ? '相談中' : '待機'}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {!current && !pending && (
+          <button className="stf-leave" disabled={busy} onClick={() => void run(() => call(c.functions, FUNCTION_NAMES.releaseAssignment))}>
+            {isFaculty ? 'ブースを離れる（列は残ります）' : '担当を外れる（列は残ります）'}
+          </button>
+        )}
+      </aside>
+
+      {sheet === 'queue' && (
+        <Modal label="お待ちの方" onClose={() => setSheet(null)}>
+          <div className="between">
+            <h2 className="stf-sheet-t">お待ちの方 {q.waiting.length}組</h2>
+            <button className="stf-icon" aria-label="閉じる" onClick={() => setSheet(null)}>
+              <Icon name="x" size={22} />
+            </button>
+          </div>
+          {queueList}
+        </Modal>
+      )}
+
+      {sheet === 'settings' && (
+        <Modal label="列の設定" onClose={() => setSheet(null)}>
+          <div className="between">
+            <h2 className="stf-sheet-t">列の設定{isFaculty ? '（全学の教員相談）' : ''}</h2>
+            <button className="stf-icon" aria-label="閉じる" onClick={() => setSheet(null)}>
+              <Icon name="x" size={22} />
+            </button>
+          </div>
+          <div className="stf-set">
+            <span className="grow col">
+              <b>新しい受付を一時停止する</b>
+              <span className="small">止めても、並んでいる方はお呼びできます</span>
+            </span>
             <Switch
               label="新しい受付を一時停止する"
               checked={s.paused}
@@ -195,266 +458,106 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
               onChange={(paused) => void run(() => call<SetSlotPausedRequest>(c.functions, FUNCTION_NAMES.setSlotPaused, { paused }))}
             />
           </div>
-        </div>
-        {pauseText && (
-          <Notice kind="warn" icon="pause">
-            <b style={{ fontWeight: 500 }}>受付を止めています（{pauseText}）。</b>並んでいる方はそのままお呼びできます。
-          </Notice>
-        )}
-
-        {current && (
-          <>
-            <h2 className="t2" style={{ fontSize: 17 }}>
-              対応中
-            </h2>
-            <Row t={curTicket} number={current.number} now={now} current arriving={!!curTicket?.arrivingAt} />
-          </>
-        )}
-
-        <div className="between">
-          <h2 className="t2">お待ちの方</h2>
-          <span className="small">
-            {q.waiting.length}組 / 上限 {s.queueLimit}組
-          </span>
-        </div>
-        <div className="col" style={{ gap: 8 }}>
-          {q.waiting.length === 0 && <p className="small p">お待ちの方はいません。</p>}
-          {shownWaiting.map((e) => (
-            <Row
-              key={e.ticketId}
-              t={byId.get(e.ticketId)}
-              number={e.number}
-              now={now}
-              expanded={openRow === e.ticketId}
-              onToggle={() => setOpenRow(openRow === e.ticketId ? null : e.ticketId)}
-            />
-          ))}
-          {q.waiting.length > shownWaiting.length && <p className="small p">ほか {q.waiting.length - shownWaiting.length}組（全学の教員相談の列）</p>}
-          {skipped.map((e) => (
-            <div key={e.ticketId} className="skiprow">
-              <span>
-                保留 No.{e.number} {byId.get(e.ticketId)?.callName ?? ''} · 復帰まで <b className="num" style={{ fontWeight: 500 }}>{formatDuration(e.returnDeadline.toMillis() - now)}</b>
-              </span>
-              <button
-                className="btn2"
-                style={{ minHeight: 44, padding: '0 14px' }}
-                disabled={busy || e.returnDeadline.toMillis() < now}
-                onClick={() => void run(() => call<TicketRequest>(c.functions, FUNCTION_NAMES.returnTicket, { ticketId: e.ticketId }))}
-              >
-                <Icon name="undo" size={16} />
-                復帰
-              </button>
-            </div>
-          ))}
-        </div>
-
-        {!current && !pending && (
+          <div className="stf-set">
+            <b className="grow">待ちの上限</b>
+            <button
+              className="icon-btn"
+              aria-label={`上限を${range.step}減らす`}
+              disabled={busy || s.queueLimit <= range.min}
+              onClick={() => void run(() => call<SetQueueLimitRequest>(c.functions, FUNCTION_NAMES.setQueueLimit, { queueLimit: s.queueLimit - range.step }))}
+            >
+              <Icon name="minus" />
+            </button>
+            <span className="num stf-limit">{s.queueLimit}</span>
+            <button
+              className="icon-btn"
+              aria-label={`上限を${range.step}増やす`}
+              disabled={busy || s.queueLimit >= range.max}
+              onClick={() => void run(() => call<SetQueueLimitRequest>(c.functions, FUNCTION_NAMES.setQueueLimit, { queueLimit: s.queueLimit + range.step }))}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+          {pauseText && <p className="small p">いまの状態: {pauseText}</p>}
           <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => void run(() => call(c.functions, FUNCTION_NAMES.releaseAssignment))}
+            className="stf-leave"
+            disabled={busy || !!current || !!pending}
+            onClick={() => {
+              setSheet(null);
+              void run(() => call(c.functions, FUNCTION_NAMES.releaseAssignment));
+            }}
           >
-            担当を外れる（列は残ります）
+            {isFaculty ? 'ブースを離れる（列は残ります）' : '担当を外れる（列は残ります）'}
           </button>
-        )}
-          </>
-        ) : (
-          <>
-            {pauseText && (
-              <Notice kind="info" icon="pause">
-                受付を止めています（{pauseText}）。設定は管理画面から変えられます。
-              </Notice>
-            )}
-            <h2 className="t2" style={{ fontSize: 17 }}>
-              いまの方
-            </h2>
-            {current ? (
-              <div className="card hero pad">
-                <div className="between" style={{ alignItems: 'flex-start' }}>
-                  <div className="col" style={{ gap: 2 }}>
-                    <span className="tk-no">
-                      <span style={{ fontSize: 20, fontWeight: 500 }}>No.</span>
-                      <b>{current.number}</b>
-                    </span>
-                    <span className="hl">{curTicket?.callName ?? ''}{curTicket ? 'さん' : ''}</span>
-                  </div>
-                  <div className="col" style={{ gap: 4, alignItems: 'flex-end' }}>
-                    {current.state === 'calling' ? <span className="st st-calling">呼出中</span> : <span className="st st-progress">相談中</span>}
-                    {curTicket?.arrivingAt && current.state === 'calling' && <span className="st st-done">向かっています</span>}
-                    <span
-                      className={`timer${now - current.since.toMillis() > (current.state === 'calling' ? CALL_WARN_MS : CONSULT_WARN_MS) ? ' warn-text' : ''}`}
-                    >
-                      {formatDuration(now - current.since.toMillis())}
-                    </span>
-                  </div>
-                </div>
-                <div className="divider" />
-                <div className="col" style={{ gap: 4 }}>
-                  <span className="small">学年：{curTicket?.grade ?? '回答なし'}</span>
-                  <span className="small">
-                    テーマ：{curTicket && curTicket.themes.length ? curTicket.themes.map((x) => `#${x}`).join(' ') : '回答なし'}
-                  </span>
-                  {curTicket?.memo && <span className="memo">{curTicket.memo}</span>}
-                </div>
-              </div>
-            ) : (
-              <div className="card pad">
-                <p className="p">いま対応中の方はいません。</p>
-              </div>
-            )}
-            <div className="row small">
-              <Icon name="users" size={16} />
-              {q.waiting.length === 0 ? (
-                <span>お待ちの方はいません</span>
-              ) : (
-                <span>
-                  お待ち <b>{q.waiting.length}組</b> · 次は No.{q.waiting[0]!.number} {byId.get(q.waiting[0]!.ticketId)?.callName ?? ''}さん
-                </span>
-              )}
-            </div>
-            {skipped.length > 0 && <p className="small p">保留中 {skipped.length}組（復帰は管理画面から）</p>}
-            {!current && !pending && (
-              <button className="quiet" disabled={busy} onClick={() => void run(() => call(c.functions, FUNCTION_NAMES.releaseAssignment))}>
-                担当を外れる
-              </button>
-            )}
-          </>
-        )}
-      </main>
+          {(current || pending) && <p className="small p">対応中の方がいる間は、担当を外れられません。</p>}
+        </Modal>
+      )}
 
-      <div className="bar">
-        <div>
-          {pending ? (
-            <div className="undo" role="status">
-              <span>
-                No.{pending.number} {byId.get(pending.ticketId)?.callName ?? ''}
-                {pending.kind === 'complete' ? ' の相談を終えます' : ' を保留にします'}（<span className="num">{Math.max(0, Math.ceil((pending.until - now) / 1000))}</span>秒）
-              </span>
-              <button onClick={() => setPending(null)}>
-                <Icon name="undo" size={16} />
-                取り消す
+      {sel && (
+        <Modal label={`No.${sel.number} さんが戻られましたか`} onClose={() => setHoldSel(null)} center={isFaculty}>
+          <span className="stf-ret-eb">保留から戻る · RETURN</span>
+          <h2 className="stf-sheet-t">
+            No.{sel.number} {nameOf(selTicket)}が戻られましたか
+          </h2>
+          <p className="small p">
+            {selTicket?.grade ?? '学年の回答なし'} · {themesOf(selTicket)}
+            {selTicket?.memo ? `「${selTicket.memo}」` : ''}
+            <br />
+            あと {formatDuration(sel.returnDeadline.toMillis() - now)} を過ぎると、この整理券は使えなくなります。
+          </p>
+          <div className="col" style={{ gap: 8, marginTop: 8 }}>
+            {canStartNow && (
+              <button className="stf-go md" disabled={busy} onClick={() => startNow(sel)}>
+                {isFaculty ? 'このブースで相談をすぐ始める' : 'この方の相談をすぐ始める'}
               </button>
-              <i style={{ width: `${Math.max(0, ((pending.until - now) / UNDO_MS) * 100)}%` }} />
-            </div>
-          ) : !current ? (
-            <>
-              <div className="between small">
-                <span className="row">
-                  <Icon name="users" size={16} />
-                  お待ちの方 {q.waiting.length}組
-                </span>
-                {isFaculty && <span>ブース {myBooth}</span>}
-              </div>
-              <button
-                className="btn"
-                disabled={busy || !open || q.waiting.length === 0}
-                onClick={() => void run(() => call<undefined, CallNextResponse>(c.functions, FUNCTION_NAMES.callNext))}
-              >
-                <Icon name="bell" />
-                次の方を呼ぶ
-              </button>
-            </>
-          ) : current.state === 'calling' ? (
-            <CallingBar
-              entry={current}
-              callName={curTicket?.callName}
-              now={now}
-              busy={busy}
-              arriving={!!curTicket?.arrivingAt}
-              onSkip={() => setPending({ kind: 'skip', ticketId: current.ticketId, number: current.number, until: Date.now() + UNDO_MS })}
-              onStart={() => void run(() => call<TicketRequest>(c.functions, FUNCTION_NAMES.startConsult, { ticketId: current.ticketId }))}
-            />
-          ) : (
-            <>
-              <div className="between" style={{ fontSize: 14 }}>
-                <span className="row">
-                  <Icon name="clock" size={16} />
-                  No.{current.number} {curTicket?.callName ?? ''}さんとご相談中
-                </span>
-                <span className={`timer${now - current.since.toMillis() > CONSULT_WARN_MS ? ' warn-text' : ''}`}>{formatDuration(now - current.since.toMillis())}</span>
-              </div>
-              {now - current.since.toMillis() > CONSULT_WARN_MS && <span className="small warn-text">15分を過ぎました。</span>}
-              <button
-                className="btn"
-                disabled={busy}
-                onClick={() => setPending({ kind: 'complete', ticketId: current.ticketId, number: current.number, until: Date.now() + UNDO_MS })}
-              >
-                <Icon name="check" />
-                相談を終える
-              </button>
-            </>
-          )}
-        </div>
+            )}
+            <button className="stf-go md outline" disabled={busy || sel.returnDeadline.toMillis() <= now} onClick={() => backToQueue(sel)}>
+              待ち列に戻す（番号順の位置へ）
+            </button>
+            <button className="stf-q" style={{ alignSelf: 'center' }} onClick={() => setHoldSel(null)}>
+              まだいらっしゃらない
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** 下から出るシート（幅の広い画面と center では中央のダイアログ）。背景を押すか Esc で閉じる */
+function Modal({ label, onClose, center, children }: { label: string; onClose: () => void; center?: boolean; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <>
+      <div className="stf-scrim" onClick={onClose} />
+      <div className={`stf-sheet${center ? ' center' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
+        <div className="stf-grab" aria-hidden="true" />
+        {children}
       </div>
     </>
   );
 }
 
-function CallingBar({ entry, callName, now, busy, arriving, onSkip, onStart }: { entry: ServingEntry; callName: string | undefined; now: number; busy: boolean; arriving: boolean; onSkip: () => void; onStart: () => void }) {
-  const el = now - entry.since.toMillis();
-  const late = el > CALL_WARN_MS;
-  return (
-    <>
-      <div className="between" style={{ fontSize: 14 }}>
-        <span className="row">
-          <Icon name="bell" size={16} />
-          No.{entry.number} {callName ?? ''}さんをお呼び出し中{arriving ? '（向かっています）' : ''}
-        </span>
-        <span className={`timer${late ? ' warn-text' : ''}`}>{formatDuration(el)}</span>
-      </div>
-      <span className={`small${late ? ' warn-text' : ''}`}>{late ? '3分を過ぎました。口頭でもお呼びください。' : '3分を過ぎたら、口頭でもお呼びください。'}</span>
-      <div className="row">
-        <button className="btn2" style={{ minHeight: 52, whiteSpace: 'nowrap', flexShrink: 0, padding: '0 20px' }} disabled={busy} onClick={onSkip}>
-          保留
-        </button>
-        <button className="btn grow" disabled={busy} onClick={onStart}>
-          相談を始める
-        </button>
-      </div>
-    </>
-  );
+interface BoothView {
+  id: string;
+  state: 'idle' | 'calling' | 'serving';
+  mine: boolean;
 }
 
-/** S-03 待機リストの1行。タップで問診メモ */
-function Row({
-  t,
-  number,
-  now,
-  current,
-  arriving,
-  expanded,
-  onToggle,
-}: {
-  t: Ticket | undefined;
-  number: number;
-  now: number;
-  current?: boolean;
-  arriving?: boolean;
-  expanded?: boolean;
-  onToggle?: () => void;
-}) {
-  const open = current || expanded;
-  const mins = t ? Math.max(0, Math.floor((now - t.createdAt.toMillis()) / 60_000)) : null;
-  const body = (
-    <>
-      <span className="between">
-        <span className="hl">
-          No.{number} {t?.callName ?? ''} · {t?.grade ?? '学年の回答なし'}
-        </span>
-        {arriving && <span className="st st-done">向かっています</span>}
-      </span>
-      <span className="tags">
-        {t && t.themes.length ? t.themes.map((x) => `#${x}`).join(' ') : 'テーマの回答なし'}
-        {mins !== null && ` · 待ち ${mins}分`}
-        {t?.memo && !open ? ' · メモあり' : ''}
-      </span>
-      {open && <span className="memo">{t?.memo ?? 'メモはありません。'}</span>}
-    </>
-  );
-  if (current) return <div className="qrow current">{body}</div>;
-  return (
-    <button className="qrow" aria-expanded={!!expanded} onClick={onToggle}>
-      {body}
-    </button>
-  );
+/** 教員相談のブースの様子（教員スタッフのブースと、本部の PC が受け持つブース） */
+function boothsOf(q: QueueDoc, s: SlotDoc, myBooth: string | null): BoothView[] {
+  const ids = new Set<string>();
+  q.booths.forEach((b) => b.booth && ids.add(b.booth));
+  if (s.kind === 'faculty') (s.adminBooths ?? []).forEach((b) => ids.add(b));
+  if (myBooth) ids.add(myBooth);
+  return [...ids]
+    .sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }))
+    .map((id) => {
+      const e = q.serving.find((x) => x.booth === id);
+      return { id, mine: id === myBooth, state: !e ? 'idle' : e.state === 'calling' ? 'calling' : 'serving' };
+    });
 }
