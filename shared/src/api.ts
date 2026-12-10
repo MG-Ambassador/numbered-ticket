@@ -162,9 +162,13 @@ export type AdminRequest =
   | { op: 'openEvent'; eid: string }
   | { op: 'closeEvent'; eid: string }
   | { op: 'setGlobalPaused'; eid: string; paused: boolean }
-  | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number; consultMinutes?: number | null; adminManaged?: boolean }
-  /** 管理者が PC から学生枠の列を操作する（queue.operate）。call 以外は ticketId 必須。学生枠のみ */
-  | { op: 'queueAction'; eid: string; slotId: string; action: QueueAction; ticketId?: string }
+  /** adminManaged は学生枠だけ、adminBooths（PC で運用する教員ブースの番号の一覧）は教員枠だけ */
+  | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number; consultMinutes?: number | null; adminManaged?: boolean; adminBooths?: string[] }
+  /**
+   * 管理者が PC から列を操作する（queue.operate）。call 以外は ticketId 必須。
+   * 教員枠は booth（adminBooths のどれか）も必須（復帰だけは列全体の操作なので不要）
+   */
+  | { op: 'queueAction'; eid: string; slotId: string; action: QueueAction; ticketId?: string; booth?: string }
   | { op: 'forceRelease'; eid: string; slotId: string; staffUid: string }
   /** A-06・A-07 */
   | { op: 'dashboard'; eid: string }

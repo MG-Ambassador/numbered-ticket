@@ -56,12 +56,17 @@ function findServing(queue: QueueDoc, ticketId: string, actor: string | null): S
 }
 
 /**
- * 列の先頭を呼ぶ。同時に対応できるのは、相談員は自分が1組まで、管理者が呼ぶとき（学生枠）は列に1組まで。
+ * 列の先頭を呼ぶ。同時に対応できるのは、相談員は自分が1組まで、管理者が呼ぶときは学生枠なら列に1組・教員枠ならそのブースに1組まで。
  * 学生枠は1ブース1組なので、誰が呼んだ整理券であっても対応中がいれば busy。
  */
 export async function callNextOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string | null, now: Date): Promise<{ ticketId: string; number: number }> {
   if (c.event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
-  const busy = c.slot.kind === 'student' || actor === null ? c.queue.serving.length > 0 : c.queue.serving.some((s) => s.staffUid === actor);
+  const busy =
+    c.slot.kind === 'student'
+      ? c.queue.serving.length > 0
+      : actor === null
+        ? c.queue.serving.some((s) => s.booth === c.booth)
+        : c.queue.serving.some((s) => s.staffUid === actor);
   if (busy) fail('failed-precondition', 'busy');
   const head = c.queue.waiting[0];
   if (!head) fail('failed-precondition', 'queueEmpty');

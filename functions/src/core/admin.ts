@@ -34,7 +34,7 @@ import {
 } from '@nt/shared';
 import { rebuildBoard, writeBoardSlot, type BoardOverrides } from './board.js';
 import { generateCode } from './codes.js';
-import { SLOT_ID, expireAtFor, getOrFail, runTx, ticketIdOf } from './common.js';
+import { BOOTH, MAX_ADMIN_BOOTHS, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, runTx, ticketIdOf } from './common.js';
 import type { Caller, Deps } from './context.js';
 import { fail } from './errors.js';
 import { closeEvent, openEvent } from './lifecycle.js';
@@ -135,6 +135,7 @@ async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Pro
     profile: DEFAULT_FACULTY_PROFILE,
     location: null,
     occupant: null,
+    adminBooths: [],
   };
 
   await runTx(db, async (tx) => {
@@ -455,11 +456,21 @@ async function setGlobalPaused(deps: Deps, me: Caller, eid: string, paused: unkn
   });
 }
 
-/** 列ごとの受付停止・上限・1組の目安（分）・PC 運用（adminManaged）の変更（管理者はどの列でも） */
+/** PC で運用する教員ブースの番号の一覧。前後の空白を除き、形式・重複・件数を確かめる */
+function adminBoothsInput(v: unknown): string[] | undefined {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length > MAX_ADMIN_BOOTHS) fail('invalid-argument', 'invalidInput');
+  const out = v.map((b) => (typeof b === 'string' ? b.trim() : ''));
+  if (out.some((b) => !BOOTH.test(b)) || new Set(out).size !== out.length) fail('invalid-argument', 'invalidInput');
+  return out;
+}
+
+/** 列ごとの受付停止・上限・1組の目安（分）・PC 運用（学生枠は adminManaged、教員枠は adminBooths）の変更（管理者はどの列でも） */
 async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: string, req: Extract<AdminRequest, { op: 'updateSlotSettings' }>): Promise<void> {
   const { paused, queueLimit, consultMinutes, adminManaged } = req;
   if (paused !== undefined && typeof paused !== 'boolean') fail('invalid-argument', 'invalidInput');
   if (adminManaged !== undefined && typeof adminManaged !== 'boolean') fail('invalid-argument', 'invalidInput');
+  const adminBooths = adminBoothsInput(req.adminBooths);
   const errors: SlotRowError[] = [];
   const nextConsult = normalizeConsultMinutes(consultMinutes, 1, errors);
   if (errors.length > 0) fail('invalid-argument', 'invalidInput');
@@ -470,8 +481,18 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
     const slot = await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, slotId)));
     const queue = await getOrFail<QueueDoc>(tx, db.doc(paths.queue(eid, slotId)));
     if (queueLimit !== undefined && !validQueueLimit(slot.kind, queueLimit)) fail('invalid-argument', 'invalidInput');
-    // PC 運用は学生枠だけ（教員相談は担当ごとにブースを持つ）
+    // 学生枠は枠ごと（adminManaged）、教員枠はブース番号ごと（adminBooths）に PC で運用する
     if (adminManaged !== undefined && slot.kind !== 'student') fail('invalid-argument', 'invalidInput');
+    if (adminBooths !== undefined && slot.kind !== 'faculty') fail('invalid-argument', 'invalidInput');
+    const prevBooths = adminBoothsOf(slot);
+    if (adminBooths !== undefined) {
+      const added = adminBooths.filter((b) => !prevBooths.includes(b));
+      const removed = prevBooths.filter((b) => !adminBooths.includes(b));
+      // 教員スタッフが使っているブース番号は PC に回せない
+      if (added.some((b) => queue.booths.some((x) => x.booth === b))) fail('failed-precondition', 'boothTaken');
+      // 本部が呼んだ方の対応が残っているブースは外せない（終えるか保留にしてから）
+      if (removed.some((b) => queue.serving.some((s) => s.booth === b && s.staffUid === null))) fail('failed-precondition', 'busy');
+    }
     const ts = Timestamp.fromDate(now);
     const prevConsult = slot.consultMinutes ?? null;
     const prevManaged = slot.kind === 'student' && slot.adminManaged === true;
@@ -481,6 +502,7 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
       ...(queueLimit !== undefined ? { queueLimit: queueLimit as number } : {}),
       ...(nextConsult !== undefined ? { consultMinutes: nextConsult } : {}),
       ...(adminManaged !== undefined ? { adminManaged } : {}),
+      ...(adminBooths !== undefined ? { adminBooths } : {}),
       updatedAt: ts,
     } as SlotDoc;
     tx.update(db.doc(paths.slot(eid, slotId)), {
@@ -488,6 +510,7 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
       queueLimit: next.queueLimit,
       consultMinutes: next.consultMinutes ?? null,
       ...(next.kind === 'student' ? { adminManaged: next.adminManaged === true } : {}),
+      ...(adminBooths !== undefined ? { adminBooths } : {}),
       updatedAt: ts,
     });
     writeBoardSlot(tx, db, eid, slotId, event, next, queue, now);
@@ -499,26 +522,38 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
     if (next.kind === 'student' && (next.adminManaged === true) !== prevManaged) {
       audit(tx, db, eid, event, me, 'slot.update', slotId, { adminManaged: next.adminManaged === true }, now);
     }
+    if (adminBooths !== undefined && adminBooths.join('\n') !== prevBooths.join('\n')) {
+      audit(tx, db, eid, event, me, 'slot.update', slotId, { adminBooths: adminBooths.join(',') }, now);
+    }
   });
 }
 
 /**
- * 管理者が PC から学生枠の列を操作する（呼出・開始・完了・保留・復帰）。相談員の端末と同じ処理（queueOps）を使い、
+ * 管理者が PC から列を操作する（呼出・開始・完了・保留・復帰）。相談員の端末と同じ処理（queueOps）を使い、
  * 管理者が呼んだ・開始した整理券は staffUid が null になる（占有中の相談員端末からも続きの操作ができる）。
+ * 教員枠は PC で運用するブース（adminBooths）を booth で指定し、そのブースの分だけ操作する（1ブース1組）。
  * 操作のたびに auditLog に残す（個人情報は入れない）。
  */
 async function queueAction(deps: Deps, me: Caller, req: Extract<AdminRequest, { op: 'queueAction' }>): Promise<CallNextResponse | undefined> {
   const eid = eidOf(req);
   const slotId = slotIdOf(req.slotId);
   const action = req.action;
-  if (!(QUEUE_ACTIONS as readonly unknown[]).includes(action) || slotId === FACULTY_SLOT_ID) fail('invalid-argument', 'invalidInput');
+  if (!(QUEUE_ACTIONS as readonly unknown[]).includes(action)) fail('invalid-argument', 'invalidInput');
   const ticketId = action === 'call' ? null : ticketIdOf(req);
+  // 教員枠: 復帰以外はブース番号が必須
+  const faculty = slotId === FACULTY_SLOT_ID;
+  const booth = typeof req.booth === 'string' ? req.booth.trim() : null;
+  if (faculty && action !== 'return' && (booth === null || !BOOTH.test(booth))) fail('invalid-argument', 'invalidInput');
   const { db } = deps;
   const now = deps.now();
   return runTx(db, async (tx) => {
     const l = await loadSlot(tx, db, eid, slotId);
-    if (l.slot.kind !== 'student') fail('invalid-argument', 'invalidInput');
-    const c: QueueTarget = { ...l, eid, slotId, booth: l.slot.location };
+    if (l.slot.kind === 'faculty' && action !== 'return') {
+      if (!adminBoothsOf(l.slot).includes(booth as string)) fail('failed-precondition', 'notAssigned');
+      // そのブースの対応中だけを操作する（ほかのブース・教員の端末の方は触らない）
+      if (ticketId !== null && l.queue.serving.find((s) => s.ticketId === ticketId)?.booth !== booth) fail('failed-precondition', 'invalidState');
+    }
+    const c: QueueTarget = { ...l, eid, slotId, booth: l.slot.kind === 'student' ? l.slot.location : booth };
     if (action !== 'call') requireStaffEvent(l.event);
     let number: number | null = null;
     let res: CallNextResponse | undefined;
@@ -533,7 +568,7 @@ async function queueAction(deps: Deps, me: Caller, req: Extract<AdminRequest, { 
       else if (action === 'hold') await skipTicketOp(tx, db, c, null, id, now);
       else await returnTicketOp(tx, db, c, id, now);
     }
-    audit(tx, db, eid, l.event, me, 'queue.adminAction', slotId, { action, number }, now);
+    audit(tx, db, eid, l.event, me, 'queue.adminAction', slotId, { action, number, ...(l.slot.kind === 'faculty' && action !== 'return' ? { booth } : {}) }, now);
     return res;
   });
 }

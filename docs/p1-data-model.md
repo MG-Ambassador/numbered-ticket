@@ -60,6 +60,7 @@
 
 - `consultMinutes: number | null`（1〜60）: ブースごとの1組の目安。`null` はイベントの `consultMinutes`。無いドキュメントも `null` 扱い。`board.avgConsultSeconds` は枠の値があればそれを優先（なければ実績の平均→イベントの値）
 - `adminManaged: boolean`（学生枠のみ。無ければ `false`）: 管理者が PC から列を運用する枠。`true` なら占有者がいなくても board を「準備中」にせず、`activeBooths` は 1
+- `adminBooths: string[]`（教員枠のみ。無ければ `[]`）: 本部の PC で運用する教員ブースの番号（例: `S-1`）。教員スタッフのブースと番号は重ならない。`activeBooths` は教員スタッフのブース数＋この件数
 
 ### 4. 索引と TTL
 
