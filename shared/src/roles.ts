@@ -83,6 +83,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   queueAction: 'queue.operate',
   createEvent: 'event.manage',
   updateEvent: 'event.manage',
+  setEventFolder: 'event.manage',
   importSlots: 'event.manage',
   upsertSlot: 'event.manage',
   updateFacultyProfile: 'event.manage',

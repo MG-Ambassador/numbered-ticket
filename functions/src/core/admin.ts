@@ -194,6 +194,28 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<O
   });
 }
 
+/** フォルダの名前の上限（文字数）。Room 一覧の見出しに収まる長さ */
+export const FOLDER_MAX_LENGTH = 30;
+
+/** Room 一覧のフォルダに入れる。表示のためだけの値なので、閉場・削除済みでも動かせ、ボードは作り直さない */
+async function setEventFolder(deps: Deps, me: Caller, eid: string, folder: unknown): Promise<void> {
+  if (folder !== null && typeof folder !== 'string') fail('invalid-argument', 'invalidInput');
+  const name = typeof folder === 'string' ? folder.trim().replace(/\s+/g, ' ') : '';
+  if ([...name].length > FOLDER_MAX_LENGTH) fail('invalid-argument', 'invalidInput');
+  if (containsContact(name)) fail('invalid-argument', 'containsContact');
+  const { db } = deps;
+  const now = deps.now();
+  const ref = db.doc(paths.event(eid));
+  await runTx(db, async (tx) => {
+    const event = await getOrFail<EventDoc>(tx, ref);
+    const next = name === '' ? null : name;
+    if ((event.folder ?? null) === next) return;
+    tx.update(ref, { folder: next });
+    // 削除済みのイベントは記録も消してあるので、新しく残さない
+    if (event.state !== 'purged') audit(tx, db, eid, event, me, 'event.update', eid, { fields: 'folder' }, now);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // A-03 コード
 // ---------------------------------------------------------------------------
@@ -627,6 +649,8 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
       return createEvent(deps, me, req.settings);
     case 'updateEvent':
       return updateEvent(deps, me, eidOf(req), req.settings);
+    case 'setEventFolder':
+      return setEventFolder(deps, me, eidOf(req), req.folder);
     case 'viewCodes':
       return viewCodes(deps, me, eidOf(req));
     case 'reissueCode':

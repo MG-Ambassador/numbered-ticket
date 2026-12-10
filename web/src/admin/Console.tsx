@@ -14,6 +14,7 @@ import { Codes } from './Codes';
 import { OperatorManager } from './OperatorManager';
 import { EventForm } from './EventForm';
 import type { AdminSession } from './session';
+import { Rooms } from './Rooms';
 import { RECORDS_VIEWS, Records, type RecordsView } from './Records';
 import { SlotsAdmin } from './SlotsAdmin';
 import { SnackProvider } from './Snack';
@@ -28,7 +29,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   purged: '削除済み',
 };
 
-export type PageId = 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
+export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
 /** 画面を移る（sub は中のチップ。省略すると今の画面なら今のまま、違う画面なら先頭） */
 export type GoFn = (page: PageId, sub?: string) => void;
 
@@ -53,6 +54,8 @@ interface PageDef {
 
 /** 画面ごとの必要な権限（shared の roles.ts）。権限のない画面は出さない */
 const PAGES: PageDef[] = [
+  /** 入口。Room（イベント）をフォルダごとに並べ、選んだ Room のダッシュボードへ移る */
+  { id: 'rooms', label: 'Room 一覧', short: 'Room', icon: 'folder', group: '全体', phone: true, need: 'event.view' },
   { id: 'dashboard', label: 'ダッシュボード', short: 'ホーム', icon: 'home', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'booths', label: 'ブースの操作', short: 'ブース', icon: 'grid', group: '当日の運営', phone: true, need: 'event.view' },
   { id: 'records', label: '記録と統計', short: '記録', icon: 'list', group: '当日の運営', phone: true, subs: RECORDS_VIEWS.map((v) => ({ ...v, need: 'event.view' as const })) },
@@ -130,6 +133,8 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   });
   const [hash, setHash] = useState(() => location.hash);
   const [creating, setCreating] = useState(false);
+  /** Room 一覧の「このフォルダにイベントを作る」から作るとき、作ったあとに入れるフォルダ */
+  const [createFolder, setCreateFolder] = useState<string | null>(null);
   /** 「学生の枠を追加」の主ボタンから SlotsAdmin のダイアログを開くための合図 */
   const [addTick, setAddTick] = useState(0);
   const logged = useRef(new Set<string>());
@@ -190,6 +195,13 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   const page = route?.page ?? null;
   const sub = route?.sub;
   const isAccounts = pageId === 'accounts';
+  /** Room 一覧はどの Room にも属さない画面なので、上の Room の状態・選択は出さない */
+  const isRooms = pageId === 'rooms';
+  /** Room を選んで、そのダッシュボードを開く */
+  const openRoom = (id: string) => {
+    select(id);
+    go('dashboard');
+  };
   const ended = current?.state === 'closed' || current?.state === 'purged';
   const live = !!current && !creating && current.state !== 'purged';
   const heading = creating && !isAccounts ? '新しいイベント' : (page?.label ?? '');
@@ -285,7 +297,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
         <main>
           <div className="top">
             <h1 className="hs">{heading}</h1>
-            {current && !creating && !isAccounts && (
+            {current && !creating && !isAccounts && !isRooms && (
               <span className={`pill lm${current.state === 'open' ? ' live' : ''}`}>
                 {current.state !== 'open' && <AIcon name={stateIcon} />}
                 {EVENT_STATE_LABELS[current.state]} {formatClock(current.opensAt.toMillis())}–{formatClock(current.closesAt.toMillis())}
@@ -300,6 +312,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 <label className="sr-only" htmlFor="a-event">
                   イベント
                 </label>
+                {!isRooms && (
                 <select id="a-event" className="sel compact" value={creating ? '' : (current?.id ?? '')} onChange={(e) => e.target.value && select(e.target.value)}>
                   {creating && <option value="">（新しいイベント）</option>}
                   {list.length === 0 && !creating && <option value="">（まだありません）</option>}
@@ -309,10 +322,12 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     </option>
                   ))}
                 </select>
-                {session.can('event.manage') && (
+                )}
+                {session.can('event.manage') && !isRooms && (
                   <button
                     className="btn out"
                     onClick={() => {
+                      setCreateFolder(null);
                       setCreating(true);
                       if (isAccounts) location.hash = routeHash('dashboard');
                     }}
@@ -338,9 +353,29 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
             ) : isAccounts ? (
               <OperatorManager session={session} onSignOut={onSignOut} />
             ) : creating && session.can('event.manage') ? (
-              <Card title="新しいイベント" aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
-                <EventForm session={session} event={null} onSaved={(id) => id && select(id)} onCancel={() => setCreating(false)} />
+              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
+                <EventForm session={session} event={null} onSaved={(id) => {
+                    if (!id) return;
+                    // フォルダに入れるのは表示のためだけなので、失敗しても作成は済んでいる（一覧から入れ直せる）
+                    if (createFolder) void session.api({ op: 'setEventFolder', eid: id, folder: createFolder }).catch(() => {});
+                    setCreateFolder(null);
+                    if (isRooms) openRoom(id);
+                    else select(id);
+                  }} onCancel={() => setCreating(false)} />
               </Card>
+            ) : isRooms ? (
+              events.status === 'ok' && (
+                <Rooms
+                  session={session}
+                  events={list}
+                  currentId={current?.id ?? null}
+                  onOpen={openRoom}
+                  onCreate={(folder) => {
+                    setCreateFolder(folder);
+                    setCreating(true);
+                  }}
+                />
+              )
             ) : current && page ? (
               <>
                 {current.state === 'purged' && pageId !== 'dashboard' ? (

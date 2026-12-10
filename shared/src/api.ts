@@ -147,6 +147,8 @@ export type AdminRequest =
   | { op: 'createEvent'; settings: EventSettings }
   /** kind は作成時に固定。settings に kind が含まれていたら invalidInput */
   | { op: 'updateEvent'; eid: string; settings: Partial<Omit<EventSettings, 'kind'>> }
+  /** Room 一覧のフォルダに入れる（null・空文字で未分類へ）。閉場・削除済みのイベントも動かせる */
+  | { op: 'setEventFolder'; eid: string; folder: string | null }
   /** A-03: 表示と再発行は auditLog に残す */
   | { op: 'viewCodes'; eid: string }
   /** slot は slotId の学生枠のコードだけを作り直す */
