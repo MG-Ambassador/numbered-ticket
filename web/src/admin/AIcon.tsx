@@ -27,6 +27,9 @@ const PATHS = {
   pen: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   stop: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  left: '<path d="M15 18l-6-6 6-6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
 } as const;
 export type AIconName = keyof typeof PATHS;
 

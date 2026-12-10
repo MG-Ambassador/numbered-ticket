@@ -24,6 +24,7 @@ import { SystemStatusCard } from './RuntimeStatusBar';
 import type { AdminSession } from './session';
 import { useSnack } from './Snack';
 import { formatClock, formatJst } from './time';
+import { usePhone } from './usePhone';
 
 const WARNING_TEXT: Record<DashboardResponse['warnings'][number], string> = {
   issueSpike: '発券が急に増えています。入場コードが会場の外に広まっていないか確かめてください（「コード」で再発行できます）。',
@@ -68,6 +69,7 @@ export function Today({
   const { confirm, element } = useConfirm();
   const snack = useSnack();
   const now = useNow(10_000);
+  const phone = usePhone();
 
   // A-06: 直近10分の発券数・失敗数。30秒ごとに取り直す。対応終了の件数も同じ間隔で数える（件数だけの集計で、読み取りは1000件に1回）
   useEffect(() => {
@@ -334,14 +336,18 @@ export function Today({
                 ブースの状態
               </h2>
               <span className="sp" />
-              <span className="lm soft">人の印 1つ = 1組　点線 = 保留</span>
+              <span className="lm soft">{phone ? '押すと操作できます' : '人の印 1つ = 1組　点線 = 保留'}</span>
             </div>
             {students.length === 0 && faculty.length === 0 && <p className="bm soft">ブースがありません。「イベント設定」の「学生の枠」から登録してください。</p>}
             {students.length > 0 && (
-              <div className="board">
-                {students.map((x) => (
-                  <BoothTile key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={b?.slots[x.slotId]?.status === 'paused'} onOpen={() => onGo?.('booths', x.key)} />
-                ))}
+              <div className={phone ? 'prows' : 'board'}>
+                {students.map((x) =>
+                  phone ? (
+                    <BoothRow key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={b?.slots[x.slotId]?.status === 'paused'} onOpen={() => onGo?.('booths', x.key)} />
+                  ) : (
+                    <BoothTile key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={b?.slots[x.slotId]?.status === 'paused'} onOpen={() => onGo?.('booths', x.key)} />
+                  ),
+                )}
               </div>
             )}
             {faculty.length > 0 && (
@@ -351,10 +357,14 @@ export function Today({
                 <div className="ppl" aria-label={`教員相談の待ち ${faculty[0]!.waiting.length}組`}>
                   <Marks waiting={faculty[0]!.waiting.length} held={faculty[0]!.queue?.skipped.length ?? 0} />
                 </div>
-                <div className="board">
-                  {faculty.map((x) => (
-                    <BoothTile key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={false} onOpen={() => onGo?.('booths', x.key)} />
-                  ))}
+                <div className={phone ? 'prows' : 'board'}>
+                  {faculty.map((x) =>
+                    phone ? (
+                      <BoothRow key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={false} onOpen={() => onGo?.('booths', x.key)} />
+                    ) : (
+                      <BoothTile key={x.key} x={x} callName={x.serving ? callNames.get(x.serving.ticketId) : undefined} bsPaused={false} onOpen={() => onGo?.('booths', x.key)} />
+                    ),
+                  )}
                 </div>
               </>
             )}
@@ -469,7 +479,8 @@ export function Today({
             )}
           </section>
 
-          <SystemStatusCard session={session} />
+          {/* スマホでは「その他」に置く */}
+          {!phone && <SystemStatusCard session={session} />}
         </div>
       </div>
     </>
@@ -523,6 +534,25 @@ function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: 
         <span className="sp" />
         <span>{who}</span>
       </div>
+    </button>
+  );
+}
+
+/** スマホのブースの1行（番号・表示名・いまの方と待ち・状態）。色はタイルと同じ（呼出中＝黄、対応中＝墨） */
+function BoothRow({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: string | undefined; bsPaused: boolean; onOpen: () => void }) {
+  const waiting = x.waiting.length;
+  const who = x.serving ? `${ticketNo(x.serving.number)} ${callName ? `${callName}さん` : ''}`.trim() : null;
+  const line = [who, x.kind === 'student' || x.operator === 'pc' ? `待ち${waiting}組` : '各教員の端末で操作', x.held.length > 0 ? `保留${x.held.length}` : null, x.operator === 'pc' ? '本部PC' : null]
+    .filter(Boolean)
+    .join('・');
+  return (
+    <button className={`prow s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${OPERATOR_LABELS[x.operator]}、待ち${waiting}組`}>
+      <span className="bid">{x.no}</span>
+      <span className="col">
+        <span className="ll nm">{x.name}</span>
+        <span className="lm soft nm">{line}</span>
+      </span>
+      {bsPaused ? <Pill kind="hold" icon="stop">受付停止</Pill> : <Badge kind={x.state} />}
     </button>
   );
 }

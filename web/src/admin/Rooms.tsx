@@ -138,17 +138,23 @@ export function Rooms({
             </button>
           )}
           {canManage && (
-            <button className="btn out" onClick={() => onCreate(null)}>
+            <button className="btn out pc-only" onClick={() => onCreate(null)}>
               <AIcon name="plus" />
               新しいファイル
             </button>
           )}
         </div>
       </section>
+      {canManage && (
+        <button className="pfab ph-only" onClick={() => onCreate(null)}>
+          <AIcon name="plus" />
+          新しいファイル
+        </button>
+      )}
 
       <div className="rooms-h">
         <h2 className="tm">ファイルの一覧</h2>
-        <span className="small soft">フォルダを押すと、中のファイルを開いたり閉じたりできます。ファイルの右のフォルダの印から、入れるフォルダを変えられます。</span>
+        <span className="small soft pc-only">フォルダを押すと、中のファイルを開いたり閉じたりできます。ファイルの右のフォルダの印から、入れるフォルダを変えられます。</span>
       </div>
 
       <div className="rooms-bar">

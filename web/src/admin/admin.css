@@ -470,3 +470,120 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .adm .rcard { display: grid; gap: 4px; align-content: start; padding: 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--rule); }
 .adm .rcard.mine { background: light-dark(#f4f4cf, #3a3826); border-color: var(--ink); }
+
+/* ==== スマホ（600px 未満）専用の組み立て（キャンバスの「管理画面（スマートフォン）」の試作どおり） ====
+   上のバー（戻る・表示するファイルの切り替え・自分）→ 本文 → 下の5タブ。作る操作は右下の黄色いボタン。表はやめて行とシート */
+.adm .ph-only, .adm .ptop { display: none !important; }
+.adm .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--rule2); flex: none; }
+.adm .dot.s-open { background: var(--ok); }
+.adm .dot.s-scheduled { background: var(--info); }
+@media (max-width: 599px) {
+  .adm .pc-only { display: none !important; }
+  .adm .ph-only { display: inline-flex !important; }
+  .adm main { padding-top: 0; }
+  .adm .ptop { display: flex !important; position: sticky; top: 0; z-index: 9; align-items: center; gap: 4px; min-height: 64px; margin: 0 -16px 8px; padding: 8px 12px 8px 8px; background: var(--bg); }
+  .adm .ptop h1 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm .ptop > .logo-img { margin: 0 8px 0 8px; }
+  .adm .ptop .sp { flex: 0 1 0; }
+  .adm .evc { all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 12px 4px 16px; margin-left: 4px; border-radius: 9999px; background: var(--sunk); transition: border-radius var(--tf) var(--sp-fast); }
+  .adm .evc:active { border-radius: 16px; }
+  .adm .evc:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .adm .evc .col { flex: 1; min-width: 0; gap: 0; }
+  .adm .evc .ll { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm .evc svg { width: 20px; height: 20px; }
+  .adm .av.sm { width: 40px; height: 40px; border: 0; cursor: pointer; font-size: 14px; margin-left: 4px; padding: 0; }
+  .adm .av.sm:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* 下から出るシート（ダイアログは中央のまま） */
+  .adm .scrim.bottom { align-items: flex-end; padding: 0; }
+  .adm .scrim.bottom .sheet { max-width: none; border-radius: 28px 28px 0 0; padding: 8px 16px calc(24px + env(safe-area-inset-bottom, 0px)); gap: 12px; max-height: 88dvh; animation: adm-up var(--td) var(--sp-def); }
+  .adm .scrim.bottom .sheet .grip { display: block; width: 32px; height: 4px; border-radius: 9999px; background: var(--rule2); margin: 4px auto 8px; opacity: .6; }
+  .adm .evopts, .adm .ropts { display: grid; gap: 8px; }
+  .adm .ropts legend { margin-bottom: 8px; }
+  .adm .evopt, .adm .ropt { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border-radius: 16px; background: var(--sunk); }
+  .adm .evopt[aria-pressed="true"], .adm .ropt[aria-pressed="true"] { background: light-dark(#f4f4cf, #3a3826); box-shadow: inset 0 0 0 2px var(--ink); }
+  .adm .evopt:focus-visible, .adm .ropt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .adm .ropt:disabled { opacity: .45; cursor: not-allowed; }
+  .adm .sheet-acts { display: grid; gap: 8px; }
+  .adm .sheet-acts .btn, .adm .sheet-acts .btn2 { width: 100%; }
+
+  /* 右下の作るボタン（下のバーの上） */
+  .adm .pfab { position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); z-index: 9; display: inline-flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 20px 0 16px; border: 0; border-radius: 16px; background: var(--acc); color: var(--on-acc); font-size: 15px; line-height: 20px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 0 rgb(36 33 28 / .08), 0 12px 24px -10px rgb(36 33 28 / .45); transition: border-radius var(--tf) var(--sp-fast); }
+  .adm .pfab:active { border-radius: 28px; }
+  .adm .pfab:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  /* 絞り込みは横にスクロールする1行 */
+  .adm .fchips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px 12px; padding: 0 16px; scrollbar-width: none; }
+  .adm .fchips::-webkit-scrollbar { display: none; }
+  .adm .fchip { flex: none; min-height: 40px; padding: 0 14px; white-space: nowrap; }
+
+  /* 運営の状況: 小さめのヒーロー、4つの数字は1行、ブースは細い行 */
+  .adm .hero { border-radius: 24px; padding: 20px; gap: 16px; }
+  .adm .hero .dl { font-size: 44px; line-height: 48px; }
+  .adm .hero .ds { font-size: 28px; line-height: 36px; }
+  .adm .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 16px; }
+  .adm .kpi { padding: 10px; border-radius: 14px; gap: 0; }
+  .adm .kpi .h svg { display: none; }
+  .adm .kpi .h .ll { font-size: 11px; line-height: 16px; }
+  .adm .kpi .hm { font-size: 22px; line-height: 28px; }
+  .adm .kpi .bm { font-size: 11px; line-height: 16px; }
+  .adm .prows { display: grid; gap: 6px; margin-top: 12px; }
+  .adm .prow { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 64px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--bg); border: 1px solid var(--rule); transition: border-radius var(--tf) var(--sp-fast); }
+  .adm .prow:active { border-radius: 12px; }
+  .adm .prow:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .adm .prow .bid { font-size: 15px; line-height: 20px; font-weight: 700; }
+  .adm .prow .col { gap: 0; }
+  .adm .prow .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm .prow.s-calling { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+  .adm .prow.s-calling .soft { color: #4a4637; }
+  .adm .prow.s-talk { background: light-dark(#232121, #ece8e0); border-color: transparent; color: light-dark(#fdfcf9, #1a1917); }
+  .adm .prow.s-talk .soft { color: light-dark(#d9d4ca, #5e584e); }
+
+  /* ブースの操作: 一覧の行に「›」 */
+  .adm .bi { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .adm .bi > svg { width: 20px; height: 20px; opacity: .6; }
+  .adm .bi .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm .detail { margin-top: 0; }
+
+  /* アカウント: ロールの説明は横にスクロール、表は行に */
+  .adm .roles { display: flex; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+  .adm .roles::-webkit-scrollbar { display: none; }
+  .adm .rcard { flex: 0 0 232px; }
+  .adm .olist { list-style: none; margin: 0; padding: 0 0 8px; }
+  .adm .orow { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; min-height: 64px; padding: 8px 16px; border-top: 1px solid var(--rule); }
+  .adm .orow:disabled { cursor: default; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .adm .orow:not(:disabled):active { background: var(--hi); }
+  .adm .orow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+  .adm .orow > svg { width: 20px; height: 20px; opacity: .6; }
+  .adm .otx { display: grid; }
+  .adm .otx > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* その他 */
+  .adm .more { display: grid; gap: 16px; }
+  .adm .mcard.me { display: flex; align-items: center; gap: 14px; }
+  .adm .av.lg { width: 48px; height: 48px; }
+  .adm .more-g { display: grid; gap: 6px; }
+  .adm .more-g h2 { padding: 0 4px; }
+  .adm .mlist { background: var(--raised); border-radius: 20px; overflow: hidden; }
+  .adm .mli { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 16px; color: var(--ink); text-decoration: none; }
+  .adm .mli:active { background: var(--hi); }
+  .adm .mli:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+  .adm .mli + .mli { border-top: 1px solid var(--rule); }
+  .adm .mli .col { flex: 1; }
+  .adm .mli > svg:last-child { width: 20px; height: 20px; opacity: .6; }
+  .adm .more > .btn { width: 100%; }
+
+  /* ホーム: 墨色の要約カード、タブは全幅の切り替え、作るボタンに隠れないよう下に余白 */
+  .adm .rooms { padding-bottom: 72px; }
+  .adm .rsum { background: var(--ink); color: var(--bg); border-color: transparent; gap: 12px; }
+  .adm .rsum .soft { color: color-mix(in srgb, var(--bg) 72%, transparent); }
+  .adm .rsum-figs { display: none; }
+  .adm .rsum .btn { background: var(--acc); color: var(--on-acc); }
+  .adm .rooms-h { display: none; }
+  .adm .rtabs { flex: 1 1 100%; flex-wrap: nowrap; background: var(--sunk); border-radius: 9999px; padding: 4px; }
+  .adm .rtab { flex: 1; justify-content: center; min-height: 40px; padding: 0 8px; white-space: nowrap; }
+  .adm .rtab[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+  .adm .trash-bar .btn { width: 100%; }
+}
+@keyframes adm-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .adm .scrim.bottom .sheet { animation: none !important; } }
