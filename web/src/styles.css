@@ -11,8 +11,17 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--p-paper); color: var(--p-ink); font-family: var(--font); font-size: 16px; line-height: 1.7; letter-spacing: 0.02em; -webkit-text-size-adjust: 100%; }
+/* 横幅は画面の 100% を超えないようにする（意図しない横スクロールを出さない）。
+   はみ出しの原因はそれぞれの画面で直しているが、直し漏れがあってもページ全体が横に動かないように最後の守りとして切る。
+   clip は hidden と違ってスクロールの入れ物を作らないので、position: sticky を壊さない。
+   ボタンの列など、横にスクロールさせたい所は各要素の overflow-x: auto で個別に許可している。 */
+html, body { max-width: 100%; overflow-x: clip; }
+body { background: var(--p-paper); color: var(--p-ink); font-family: var(--font); font-size: 16px; line-height: 1.7; letter-spacing: 0.02em; -webkit-text-size-adjust: 100%; overflow-wrap: break-word; }
 button, input, textarea, select { font-family: inherit; }
+/* iOS Safari の日付・時刻の入力欄は、標準の見た目のままだと width: 100% を無視して固有の幅に広がり、画面の外にはみ出す。
+   appearance: none で固有の幅をなくし（選択の画面はそのまま開く）、値の文字も中央寄せではなく左寄せにする */
+input[type='date'], input[type='time'], input[type='datetime-local'], input[type='month'] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
+input::-webkit-date-and-time-value { text-align: left; }
 :focus-visible { outline: 2px solid var(--p-ink); outline-offset: 2px; }
 
 .page { min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: 20px 16px calc(28px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 16px; }
