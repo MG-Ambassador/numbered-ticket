@@ -78,7 +78,7 @@ export function SlotsAdmin({ session, event, show, addTick = 0 }: { session: Adm
         bodyless
       >
         <div className="scroll">
-          <table>
+          <table className="stack compact">
             <thead>
               <tr>
                 <th scope="col">位置</th>
@@ -94,14 +94,16 @@ export function SlotsAdmin({ session, event, show, addTick = 0 }: { session: Adm
             <tbody>
               {students.map((s) => (
                 <tr key={s.id}>
-                  <td>{s.location ?? '—'}</td>
-                  <td>
-                    <b style={{ fontWeight: 500 }}>{s.profile.nickname}</b>
-                    <span className="sub">{s.profile.department}</span>
+                  <td data-l="位置">{s.location ?? '—'}</td>
+                  <td data-l="ニックネーム・所属">
+                    <span>
+                      <b style={{ fontWeight: 500 }}>{s.profile.nickname}</b>
+                      <span className="sub">{s.profile.department}</span>
+                    </span>
                   </td>
-                  <td className="small">{s.profile.tags.map((t) => `#${t}`).join(' ')}</td>
-                  <td className="small num">{s.consultMinutes != null ? `${s.consultMinutes}分` : `イベントの値（${event.consultMinutes}分）`}</td>
-                  <td className="small">
+                  <td className="small" data-l="タグ">{s.profile.tags.map((t) => `#${t}`).join(' ')}</td>
+                  <td className="small num" data-l="1組の目安">{s.consultMinutes != null ? `${s.consultMinutes}分` : `イベントの値（${event.consultMinutes}分）`}</td>
+                  <td className="small" data-l="ID">
                     <code>{s.id}</code>
                   </td>
                   <td>

@@ -251,7 +251,26 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm th { text-align: left; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--soft); padding: 8px 12px; white-space: nowrap; }
 .adm td { padding: 12px; border-top: 1px solid var(--rule); vertical-align: middle; }
 .adm tbody th { font-size: 14px; line-height: 20px; color: var(--ink); border-top: 1px solid var(--rule); padding: 12px; }
-.adm .scroll { overflow-x: auto; }
+.adm .scroll { overflow-x: auto; position: relative; container-type: inline-size; }
+/* 表は横スクロールさせず、置き場所の幅が足りなければ1行をカードのように縦に積む（画面幅ではなく置き場所の幅で切り替える）。
+   切り替える幅は表の最小幅（実データで計測）より少し広くしている: 列の多い .stack は 680px、列の少ない .stack.compact は 600px。
+   .scroll の overflow-x: auto は、想定より長いデータが来たときにページ全体ではなく表の中だけで受け止めるための保険。
+   position: relative は、中の .sr-only（position: absolute）が .scroll の外にはみ出してページ全体を横に広げないようにするため */
+.adm .compact thead th { white-space: normal; }
+@container (max-width: 679px) {
+  .adm .stack:not(.compact) thead { display: none; }
+  .adm .stack:not(.compact) tr { display: grid; padding: 8px 0; border-top: 1px solid var(--rule); }
+  .adm .stack:not(.compact) td, .adm .stack:not(.compact) tbody th { border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; white-space: normal; }
+  .adm .stack:not(.compact) td::before, .adm .stack:not(.compact) tbody th::before { content: attr(data-l); color: var(--soft); font-weight: 600; font-size: 14px; text-align: left; flex: none; }
+  .adm .flush .stack:not(.compact) tr { padding: 8px 12px; }
+}
+@container (max-width: 599px) {
+  .adm .stack.compact thead { display: none; }
+  .adm .stack.compact tr { display: grid; padding: 8px 0; border-top: 1px solid var(--rule); }
+  .adm .stack.compact td, .adm .stack.compact tbody th { border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: right; white-space: normal; }
+  .adm .stack.compact td::before, .adm .stack.compact tbody th::before { content: attr(data-l); color: var(--soft); font-weight: 600; font-size: 14px; text-align: left; flex: none; }
+  .adm .flush .stack.compact tr { padding: 8px 12px; }
+}
 .adm .sub { display: block; font-size: 12px; line-height: 16px; color: var(--soft); }
 .adm .tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 8px; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; background: var(--sunk); color: var(--soft); }
 .adm .tag.ok { background: var(--ok-w); color: var(--ok); }
@@ -369,10 +388,6 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
   .adm .hero .fab { width: 100%; justify-content: center; min-height: 64px; }
   .adm .snack { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
   .adm .hbar, .adm .hbar.wide, .adm button.hbar { grid-template-columns: 80px minmax(0, 1fr) 40px; }
-  .adm .stack thead { display: none; }
-  .adm .stack tr { display: grid; padding: 8px 0; border-top: 1px solid var(--rule); }
-  .adm .stack td, .adm .stack tbody th { border: 0; padding: 4px 0; display: flex; justify-content: space-between; gap: 12px; }
-  .adm .stack td::before, .adm .stack tbody th::before { content: attr(data-l); color: var(--soft); font-weight: 600; font-size: 14px; }
   .adm .mcard { padding: 16px; }
   .adm .cur .fab, .adm .cur .btn { width: 100%; justify-content: center; }
 }

@@ -178,7 +178,7 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
       )}
       {list && !phone && (
         <div className="scroll">
-          <table>
+          <table className="stack compact">
             <thead>
               <tr>
                 <th scope="col">運営ID</th>
@@ -194,12 +194,14 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
                 const manageable = !mine && allowed.includes(o.role);
                 return (
                   <tr key={o.loginId}>
-                    <td>
-                      {o.loginId}
-                      {mine && <span className="small">（自分）</span>}
+                    <td data-l="運営ID">
+                      <span>
+                        {o.loginId}
+                        {mine && <span className="small">（自分）</span>}
+                      </span>
                     </td>
-                    <td>{o.displayName}</td>
-                    <td>
+                    <td data-l="名前">{o.displayName}</td>
+                    <td data-l="ロール">
                       {manageable ? (
                         <select className="sel compact" aria-label={`${o.loginId} のロール`} value={o.role} onChange={(e) => changeRole(o, e.target.value as OperatorRole)}>
                           {OPERATOR_ROLES.filter((r) => allowed.includes(r) || r === o.role).map((r) => (
@@ -212,10 +214,10 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
                         ROLE_LABELS[o.role]
                       )}
                     </td>
-                    <td>
+                    <td data-l="状態">
                       <span className={`tag ${o.active ? (o.mustChange ? 'change' : 'ok') : ''}`}>{o.active ? (o.mustChange ? '仮パスワード（未変更）' : '有効') : '停止中'}</span>
                     </td>
-                    <td>
+                    <td data-l="操作">
                       {manageable || mine ? (
                         <span className="row" style={{ flexWrap: 'wrap', gap: 4 }}>
                           <button className="quiet" onClick={() => setEditing(o)}>

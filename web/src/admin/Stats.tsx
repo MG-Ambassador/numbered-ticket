@@ -142,7 +142,7 @@ function StatsView({ title, s, themes }: { title: string; s: PreviewStatsRespons
 
       <h3 className="tm sec-h">学年 × テーマ</h3>
       <div className="scroll">
-        <table>
+        <table className="stack compact">
           <thead>
             <tr>
               <th scope="col">学年</th>
@@ -156,9 +156,9 @@ function StatsView({ title, s, themes }: { title: string; s: PreviewStatsRespons
           <tbody>
             {grades.map((g) => (
               <tr key={g}>
-                <th scope="row">{g}</th>
+                <th scope="row" data-l="学年">{g}</th>
                 {themeCols.map((t) => (
-                  <td key={t} className="num">
+                  <td key={t} className="num" data-l={t}>
                     {s.gradeTheme[g]?.[t] ?? 0}
                   </td>
                 ))}
