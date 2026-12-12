@@ -11,6 +11,8 @@ import { Loading, Logo, Notice } from '../ui';
 import './admin.css';
 import { Console } from './Console';
 import { RELOGIN_KEY } from './OperatorManager';
+import LoginGate, { type LoginCredentials, type LoginResult } from '../login-gate/LoginGate';
+import '../login-gate/login-gate.css';
 import { fetchIdentity, productionSession } from './session';
 
 const c = clients('admin');
@@ -122,63 +124,39 @@ function useIdleLogout(active: boolean) {
 // ---- ログイン（運営ID・パスワード） ------------------------------------------------
 
 function Login() {
+  // 見た目と文言は mga_dev 共通ログイン「白金の窓」（shared/login-gate）。ここではサーバーの結果を渡すだけ
   // 自分の ID を変えた直後なら、新しい ID を入れておき、案内を出す
   const [renamed] = useState(() => {
     const id = sessionStorage.getItem(RELOGIN_KEY);
     if (id) sessionStorage.removeItem(RELOGIN_KEY);
     return id;
   });
-  const [loginId, setLoginId] = useState(renamed ?? '');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
+  async function submit({ loginId, password }: LoginCredentials): Promise<LoginResult> {
     try {
       const res = await call<OperatorLoginRequest, OperatorLoginResponse>(c.functions, FUNCTION_NAMES.operatorLogin, { loginId: loginId.trim(), password });
       await signInWithCustomToken(c.auth, res.token);
+      return { ok: true };
     } catch (err) {
       const e2 = err instanceof ApiError ? err : null;
-      const wait = e2?.reason === 'rateLimited' ? e2.details?.retryAfterSeconds : undefined;
-      setError(wait ? `試行回数が多すぎます。${Math.ceil(wait / 60)}分ほど待ってからお試しください。` : errorMessage(err));
-      setBusy(false);
+      if (e2?.reason === 'invalidCredentials') return { ok: false, reason: 'mismatch' };
+      if (e2?.reason === 'rateLimited') return { ok: false, reason: 'locked', retryAfterSeconds: e2.details?.retryAfterSeconds };
+      return { ok: false, reason: 'message', message: errorMessage(err) };
     }
   }
 
   return (
-    <Shell title="運営管理画面" lead="運営IDとパスワードでログインして、当日のブース運営や記録の確認を行います。アカウントは運営責任者が発行します。">
-      <form className="list" aria-label="運営ログイン" onSubmit={(e) => void submit(e)}>
-        {renamed && !error && (
-          <Notice kind="info" icon="key">
-            ID を変更しました。新しい ID で再度ログインしてください
-          </Notice>
-        )}
-        {error && (
-          <Notice kind="danger" icon="alert">
-            {error}
-          </Notice>
-        )}
-        <div className="field">
-          <label className="label" htmlFor="a-id">
-            運営ID
-          </label>
-          <input id="a-id" className="in" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={40} value={loginId} onChange={(e) => setLoginId(e.target.value)} disabled={busy} />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="a-pass">
-            パスワード
-          </label>
-          <input id="a-pass" className="in" type="password" name="password" autoComplete="current-password" maxLength={128} value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
-        </div>
-        <button className="btn" type="submit" disabled={busy || !loginId || !password}>
-          {busy ? 'ログインしています…' : 'ログイン'}
-        </button>
-        <p className="small p">ログインは8時間で切れます。</p>
-      </form>
-    </Shell>
+    <LoginGate
+      service="個別相談 整理券"
+      serviceEn="OPEN CAMPUS TICKET"
+      audience="運営者専用"
+      description="運営IDとパスワードでログインして、当日のブース運営や記録の確認を行います。アカウントは運営責任者が発行します。"
+      help="ログインは8時間で切れます。"
+      back={{ href: '/', label: '来場者用の画面へ戻る' }}
+      initialLoginId={renamed ?? ''}
+      notice={renamed ? 'ID を変更しました。新しい ID で再度ログインしてください' : undefined}
+      onSubmit={submit}
+    />
   );
 }
 
