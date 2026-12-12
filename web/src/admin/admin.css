@@ -460,6 +460,8 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm .rstate.off { background: var(--sunk); color: var(--soft); }
 .adm .rrow-move { position: absolute; top: 50%; right: 0; transform: translateY(-50%); color: var(--soft); }
 .adm .rrow-move:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.adm .rrow-move.trash { right: 48px; }
+.adm .rrow.has-trash .rrow-open { padding-right: 104px; }
 .adm .fcard-ops { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 4px 0; }
 .adm .fd-rooms { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
 .adm .fd-room { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; padding: 8px; border-radius: 8px; cursor: pointer; }

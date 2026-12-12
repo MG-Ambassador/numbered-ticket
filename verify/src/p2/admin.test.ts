@@ -515,15 +515,35 @@ describe('A-05 当日の操作', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('ごみ箱を空にする', () => {
-  it('削除済み（purged）のイベントだけを、残っている統計ごと消す。記録は operatorAudit に残る', async () => {
+describe('アーカイブとごみ箱', () => {
+  it('閉場後のイベントは自動ではごみ箱に入らない。ごみ箱に入れていない purged は空にしても消えない', async () => {
+    await seedEvent({ eid: 'kept', state: 'purged' });
+    expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 0 });
+    expect((await db.doc(paths.event('kept')).get()).exists).toBe(true);
+  });
+
+  it('ごみ箱に入れられるのは削除済み（purged）だけ。戻すとアーカイブに戻る', async () => {
+    await seedEvent({ eid: 'done', state: 'closed' });
+    await expectReason(call({ op: 'setEventTrashed', eid: 'done', trashed: true }), 'invalidState');
+    await seedEvent({ eid: 'old', state: 'purged' });
+    await call({ op: 'setEventTrashed', eid: 'old', trashed: true });
+    expect((await read<EventDoc>(paths.event('old'))).trashed).toBe(true);
+    await call({ op: 'setEventTrashed', eid: 'old', trashed: false });
+    expect((await read<EventDoc>(paths.event('old'))).trashed).toBe(false);
+    await expectReason(call({ op: 'setEventTrashed', eid: 'old', trashed: 'yes' as unknown as boolean }), 'invalidInput');
+  });
+
+  it('ごみ箱に入れた削除済みのイベントだけを、残っている統計ごと消す。記録は operatorAudit に残る', async () => {
     await seedEvent({ eid: 'gone', state: 'purged' });
     await db.doc(paths.stats('gone', '2027-03-20')).set({ date: '2027-03-20', issued: 3 });
+    await call({ op: 'setEventTrashed', eid: 'gone', trashed: true });
+    await seedEvent({ eid: 'archived', state: 'purged' });
     await seedEvent({ eid: 'done', state: 'closed' });
     await seedEvent({ eid: 'live', state: 'open' });
     expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 1 });
     expect((await db.doc(paths.event('gone')).get()).exists).toBe(false);
     expect((await db.collection('events/gone/stats').get()).size).toBe(0);
+    expect((await db.doc(paths.event('archived')).get()).exists).toBe(true);
     expect((await db.doc(paths.event('done')).get()).exists).toBe(true);
     expect((await db.doc(paths.event('live')).get()).exists).toBe(true);
     const audits = (await db.collection(paths.operatorAudit).get()).docs.map((d) => d.data());

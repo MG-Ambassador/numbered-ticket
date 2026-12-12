@@ -81,6 +81,8 @@ export interface EventDoc {
   paused: boolean;
   /** 管理画面の Room 一覧で入れるフォルダの名前。無い・null は「未分類」。運営の表示のためだけで、受付には関係しない */
   folder?: string | null;
+  /** 管理画面のごみ箱に入れた（運営の手動操作）。閉場後のイベントは自動ではアーカイブに入り、ごみ箱には入らない。ごみ箱を空にすると完全に消える */
+  trashed?: boolean;
   updatedAt: TimestampLike;
 }
 

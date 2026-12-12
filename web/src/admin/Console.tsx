@@ -28,7 +28,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   scheduled: '開場前',
   open: '開場中',
   closed: '閉場',
-  purged: 'ごみ箱',
+  purged: '終了',
 };
 
 export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';

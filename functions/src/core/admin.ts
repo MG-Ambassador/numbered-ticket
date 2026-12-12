@@ -219,6 +219,22 @@ async function setEventFolder(deps: Deps, me: Caller, eid: string, folder: unkno
   });
 }
 
+/**
+ * ごみ箱に入れる・戻す。閉場後のイベントは自動ではアーカイブに入り、ごみ箱へは運営が手で移す。
+ * 入れられるのは閉場後の削除が済んだ（purged）イベントだけ（整理券の削除前に完全削除が走らないように）。表示のためだけの値でボードは作り直さない
+ */
+async function setEventTrashed(deps: Deps, eid: string, trashed: unknown): Promise<void> {
+  if (typeof trashed !== 'boolean') fail('invalid-argument', 'invalidInput');
+  const { db } = deps;
+  const ref = db.doc(paths.event(eid));
+  await runTx(db, async (tx) => {
+    const event = await getOrFail<EventDoc>(tx, ref);
+    if ((event.trashed ?? false) === trashed) return;
+    if (trashed && event.state !== 'purged') fail('failed-precondition', 'invalidState');
+    tx.update(ref, { trashed });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // A-03 コード
 // ---------------------------------------------------------------------------
@@ -664,7 +680,8 @@ async function previewStats(deps: Deps, eid: string): Promise<PreviewStatsRespon
 // ---------------------------------------------------------------------------
 
 /**
- * 削除済み（purged）のイベントを、残っている統計ごと完全に消す。
+ * ごみ箱に入れた（trashed）削除済み（purged）のイベントを、残っている統計ごと完全に消す。
+ * アーカイブにある（ごみ箱に入れていない）イベントは消さない。
  * purged のイベントは閉場＋1時間の削除で整理券などはもう消えていて、残りは event と stats だけ。
  * 操作の記録はイベントごと消えるので、運営アカウントの記録（operatorAudit）に残す
  */
@@ -672,12 +689,13 @@ async function emptyTrash(deps: Deps, ctx: operators.OperatorContext): Promise<E
   const { db } = deps;
   const now = deps.now();
   const snap = await db.collection('events').where('state', '==', 'purged').get();
-  for (const d of snap.docs) {
+  const docs = snap.docs.filter((d) => (d.data() as EventDoc).trashed === true);
+  for (const d of docs) {
     await db.recursiveDelete(d.ref);
     const log: OperatorAuditDoc = { at: Timestamp.fromDate(now), actor: ctx.loginId, action: 'event_trash_delete', target: d.id, version: 0 };
     await db.collection(paths.operatorAudit).add(log);
   }
-  return { deleted: snap.size };
+  return { deleted: docs.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -709,6 +727,8 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
       return updateEvent(deps, me, eidOf(req), req.settings);
     case 'setEventFolder':
       return setEventFolder(deps, me, eidOf(req), req.folder);
+    case 'setEventTrashed':
+      return setEventTrashed(deps, eidOf(req), req.trashed);
     case 'emptyTrash':
       return emptyTrash(deps, ctx);
     case 'viewCodes':

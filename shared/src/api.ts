@@ -149,7 +149,9 @@ export type AdminRequest =
   | { op: 'updateEvent'; eid: string; settings: Partial<Omit<EventSettings, 'kind'>> }
   /** Room 一覧のフォルダに入れる（null・空文字で未分類へ）。閉場・削除済みのイベントも動かせる */
   | { op: 'setEventFolder'; eid: string; folder: string | null }
-  /** ごみ箱（削除済み＝purged のイベント）を空にする。統計も含めて完全に消える */
+  /** ごみ箱に入れる・戻す。閉場後の削除が済んだ（purged）イベントだけ入れられる。戻すとアーカイブに戻る */
+  | { op: 'setEventTrashed'; eid: string; trashed: boolean }
+  /** ごみ箱（trashed にした削除済みのイベント）を空にする。統計も含めて完全に消える */
   | { op: 'emptyTrash' }
   /** A-03: 表示と再発行は auditLog に残す */
   | { op: 'viewCodes'; eid: string }

@@ -40,7 +40,7 @@ export type Permission =
   | 'codes.manage'
   /** 管理画面から列を操作する（呼出・開始・終了・保留・復帰） */
   | 'queue.operate'
-  /** ごみ箱（削除済みのイベント）を空にする */
+  /** ごみ箱（手動で入れた削除済みのイベント）を空にする */
   | 'trash.empty'
   /** アカウント管理 */
   | 'accounts.manage';
@@ -96,6 +96,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   createEvent: 'event.manage',
   updateEvent: 'event.manage',
   setEventFolder: 'event.manage',
+  setEventTrashed: 'event.manage',
   importSlots: 'event.manage',
   upsertSlot: 'event.manage',
   updateFacultyProfile: 'event.manage',
