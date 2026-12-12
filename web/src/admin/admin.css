@@ -295,7 +295,8 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm .ta { padding: 12px 16px; min-height: 96px; resize: vertical; }
 .adm .sel { height: auto; font-weight: 400; }
 .adm .in::placeholder, .adm .ta::placeholder { color: var(--soft); opacity: .7; }
-.adm .sel.compact { min-height: 48px; width: auto; font-size: 14px; line-height: 20px; }
+/* 入力欄・選択欄の文字は 16px 未満にしない（iOS Safari が押したときに画面を拡大し、戻らなくなる） */
+.adm .sel.compact { min-height: 48px; width: auto; font-size: 16px; line-height: 24px; }
 .adm fieldset { margin: 0; padding: 0; border: 0; }
 /* イベントの種類（作成時だけ選べる2択）。選択中はアイコン＋太字＋枠で示す */
 .adm .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

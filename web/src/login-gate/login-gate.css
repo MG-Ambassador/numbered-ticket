@@ -92,7 +92,7 @@
 .mglg-field { display: flex; flex-direction: column; gap: 8px; }
 .mglg-label { font-size: 12px; line-height: 18px; font-weight: 500; letter-spacing: .06em; color: var(--mglg-ink-soft); }
 .mglg-input {
-  height: 48px; width: 100%; padding: 0 16px; font: inherit; font-size: 15px; letter-spacing: .04em;
+  height: 48px; width: 100%; padding: 0 16px; font: inherit; font-size: 16px; /* iOS Safari は 16px 未満の入力欄を押すと拡大し、ログイン後の画面もそのまま拡大されるので 16px 以上 */ letter-spacing: .04em;
   color: var(--mglg-ink); background: var(--mglg-paper-raised);
   border: 1px solid var(--mglg-rule-strong); border-radius: 2px; transition: border-color 120ms;
 }

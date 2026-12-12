@@ -338,7 +338,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
           今の枠を書き出す
         </button>
       </div>
-      <textarea className="ta" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={`${CSV_HEADER}\n,ゆい,国際学部 4年,カナダに留学しました。,留学 総合型選抜,A-1,0`} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }} />
+      <textarea className="ta" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={`${CSV_HEADER}\n,ゆい,国際学部 4年,カナダに留学しました。,留学 総合型選抜,A-1,0`} style={{ fontFamily: 'ui-monospace, monospace' }} />
       {result && (
         <Notice kind={result.ok ? 'ok' : 'danger'} icon={result.ok ? 'check' : 'alert'}>
           {result.text}
