@@ -1,5 +1,5 @@
 // Room 一覧（管理画面の入口）。明学の質問箱の「ルームとフォルダ」と同じ組み立て:
-// 上に要約のカード（いま開場中の Room・数字・「続きから」「新しいイベント」）、その下にタブ（通常・終了・ごみ箱）と、
+// 上に要約のカード（いま開場中の Room・数字・「続きから」「新しいイベント」）、その下にタブ（通常・アーカイブ・ごみ箱）と、
 // フォルダの形のカード（中に Room の行、下に「このフォルダにイベントを作る」「名前を変更」）。
 // フォルダはイベントの folder の値（setEventFolder で変える）。中身のないフォルダは持たない
 import { useMemo, useState, type FormEvent } from 'react';
@@ -18,13 +18,16 @@ const FOLDER_MAX = 30;
 const UNFILED = '';
 const COLLAPSED_KEY = 'nt.admin.rooms.collapsed';
 
-/** タブ: 通常（開場前・開場中）・終了（閉場）・ごみ箱（閉場後の削除が済んだもの。運営責任者以上が空にできる） */
-type Tab = 'active' | 'closed' | 'purged';
-const tabOf = (e: AdminEvent): Tab => (e.state === 'closed' ? 'closed' : e.state === 'purged' ? 'purged' : 'active');
+/**
+ * タブ: 通常（開場前・開場中）・アーカイブ（閉場したもの。閉場後は自動でここに入り、閉場＋1時間の削除が済んでもここに残る）・
+ * ごみ箱（アーカイブから手で入れたもの。運営責任者以上が空にできる）
+ */
+type Tab = 'active' | 'archive' | 'trash';
+const tabOf = (e: AdminEvent): Tab => (e.trashed && e.state === 'purged' ? 'trash' : e.state === 'closed' || e.state === 'purged' ? 'archive' : 'active');
 const TABS: { id: Tab; label: string }[] = [
   { id: 'active', label: '通常' },
-  { id: 'closed', label: '終了' },
-  { id: 'purged', label: 'ごみ箱' },
+  { id: 'archive', label: 'アーカイブ' },
+  { id: 'trash', label: 'ごみ箱' },
 ];
 
 /** 並び順: 開場中 → 開場前（近い順）→ 終了（新しい順） */
@@ -117,6 +120,16 @@ export function Rooms({
     for (const eid of ids) await session.api({ op: 'setEventFolder', eid, folder });
   }
 
+  /** アーカイブ ⇔ ごみ箱 */
+  async function setTrashed(e: AdminEvent, trashed: boolean) {
+    try {
+      await session.api({ op: 'setEventTrashed', eid: e.id, trashed });
+      snack(trashed ? `「${e.title}」をごみ箱に移しました` : `「${e.title}」をアーカイブに戻しました`);
+    } catch (err) {
+      snack(errorMessage(err));
+    }
+  }
+
   return (
     <div className="rooms">
       {confirmEl}
@@ -174,19 +187,27 @@ export function Rooms({
         )}
       </div>
 
-      {tab === 'purged' && (
+      {tab === 'archive' && (
         <div className="trash-bar">
           <span className="bm grow">
-            閉場の1時間後に、整理券などを消して統計だけを残したファイルです。空にすると統計も含めて完全に消え、元に戻せません。
+            閉場したファイルは自動でここに入ります。閉場の1時間後に整理券などを消し、統計だけを残します。統計を残す必要がなくなったファイルは、右の印からごみ箱に移せます。
+          </span>
+        </div>
+      )}
+
+      {tab === 'trash' && (
+        <div className="trash-bar">
+          <span className="bm grow">
+            アーカイブから移したファイルです。右の印からアーカイブに戻せます。空にすると統計も含めて完全に消え、元に戻せません。
           </span>
           {canEmpty && (
             <button
               className="btn danger-fill sm"
-              disabled={tabCount('purged') === 0}
+              disabled={tabCount('trash') === 0}
               onClick={() =>
                 confirm({
                   title: 'ごみ箱を空にしますか',
-                  body: `ごみ箱の ${tabCount('purged')} 件のファイルを、統計も含めて完全に削除します。元に戻せません。`,
+                  body: `ごみ箱の ${tabCount('trash')} 件のファイルを、統計も含めて完全に削除します。元に戻せません。`,
                   confirmLabel: '完全に削除する',
                   danger: true,
                   run: async () => {
@@ -209,7 +230,7 @@ export function Rooms({
 
       {groups.length === 0 && (
         <p className="p soft">
-          {events.length === 0 ? 'ファイル（イベント）がありません。「新しいファイル」から始めてください。' : tab === 'purged' ? 'ごみ箱は空です。' : 'この中のファイルはありません。'}
+          {events.length === 0 ? 'ファイル（イベント）がありません。「新しいファイル」から始めてください。' : tab === 'trash' ? 'ごみ箱は空です。' : 'この中のファイルはありません。'}
         </p>
       )}
 
@@ -241,7 +262,15 @@ export function Rooms({
               {open && (
                 <ul className="rrows" id={bodyId}>
                   {g.rooms.map((e) => (
-                    <RoomRow key={e.id} event={e} current={e.id === currentId} canManage={canManage} onOpen={() => onOpen(e.id)} onMove={() => setDialog({ kind: 'move', event: e })} />
+                    <RoomRow
+                      key={e.id}
+                      event={e}
+                      current={e.id === currentId}
+                      canManage={canManage}
+                      onOpen={() => onOpen(e.id)}
+                      onMove={() => setDialog({ kind: 'move', event: e })}
+                      onTrash={canManage && e.state === 'purged' ? () => void setTrashed(e, !e.trashed) : undefined}
+                    />
                   ))}
                 </ul>
               )}
@@ -326,10 +355,25 @@ function Fig({ value, label }: { value: number; label: string }) {
   );
 }
 
-function RoomRow({ event: e, current, canManage, onOpen, onMove }: { event: AdminEvent; current: boolean; canManage: boolean; onOpen: () => void; onMove: () => void }) {
+function RoomRow({
+  event: e,
+  current,
+  canManage,
+  onOpen,
+  onMove,
+  onTrash,
+}: {
+  event: AdminEvent;
+  current: boolean;
+  canManage: boolean;
+  onOpen: () => void;
+  onMove: () => void;
+  /** ごみ箱に移す・アーカイブに戻す（閉場後の削除が済んだファイルだけ） */
+  onTrash?: () => void;
+}) {
   const ended = e.state === 'closed' || e.state === 'purged';
   return (
-    <li className={`rrow${current ? ' is-cur' : ''}`}>
+    <li className={`rrow${current ? ' is-cur' : ''}${onTrash ? ' has-trash' : ''}`}>
       <button className="rrow-open" onClick={onOpen} aria-label={`${e.title}を開く（${EVENT_STATE_LABELS[e.state]}）`}>
         <AIcon name={kindIcon(e)} />
         <span className="rrow-tx">
@@ -348,6 +392,16 @@ function RoomRow({ event: e, current, canManage, onOpen, onMove }: { event: Admi
       {canManage && (
         <button className="icon-btn rrow-move" onClick={onMove} aria-label={`${e.title}のフォルダを移す`} title="フォルダを移す">
           <AIcon name="folder" />
+        </button>
+      )}
+      {onTrash && (
+        <button
+          className="icon-btn rrow-move trash"
+          onClick={onTrash}
+          aria-label={e.trashed ? `${e.title}をアーカイブに戻す` : `${e.title}をごみ箱に移す`}
+          title={e.trashed ? 'アーカイブに戻す' : 'ごみ箱に移す'}
+        >
+          <AIcon name={e.trashed ? 'back' : 'trash'} />
         </button>
       )}
     </li>
