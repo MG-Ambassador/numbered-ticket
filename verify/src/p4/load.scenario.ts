@@ -43,6 +43,7 @@ import {
   type TicketDoc,
 } from '@nt/shared';
 import { computeBoardSlot } from '../../../functions/src/core/board.js';
+import { generateCode } from '../../../functions/src/core/codes.js';
 
 // ---- 実行先 ---------------------------------------------------------------------
 
@@ -74,8 +75,11 @@ const CFG = {
   skipShare: 0.03,
 };
 const EID = `load-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
-const ENTRY_CODE = String(Math.floor(1_000_000 + Math.random() * 8_999_999));
-const STAFF_CODE = String(Math.floor(10_000_000 + Math.random() * 89_999_999));
+// 入場コード・教員のコード・学生枠ごとのコードは、本番と同じ規則（推測されにくく、先頭4桁が重ならない）で作る
+const ENTRY_CODE = generateCode(7);
+const FACULTY_CODE = generateCode(8, [ENTRY_CODE]);
+const SLOT_CODES: Record<string, string> = {};
+for (let i = 0; i < CFG.studentSlots; i++) SLOT_CODES[`s${i + 1}`] = generateCode(8, [ENTRY_CODE, FACULTY_CODE, ...Object.values(SLOT_CODES)]);
 const THEMES = ['入試・選抜方法', '学部・学科の学び', '学生生活'];
 
 const adminApp = getApps()[0] ?? initAdminApp({ projectId: PROJECT_ID });
@@ -205,7 +209,7 @@ async function seed(): Promise<void> {
   const emptyQueue = (kind: QueueDoc['kind']): QueueDoc => ({ kind, booths: [], waiting: [], skipped: [], serving: [], recentDurations: [], updatedAt: ts });
   const batch = adminDb.batch();
   batch.set(adminDb.doc(paths.event(EID)), event);
-  batch.set(adminDb.doc(paths.secretCodes(EID)), { entryCode: ENTRY_CODE, staffCode: STAFF_CODE, updatedAt: ts });
+  batch.set(adminDb.doc(paths.secretCodes(EID)), { entryCode: ENTRY_CODE, facultyCode: FACULTY_CODE, slotCodes: SLOT_CODES, updatedAt: ts });
   const board: BoardDoc['slots'] = {};
   for (let i = 0; i < CFG.studentSlots; i++) {
     const id = `s${i + 1}`;
@@ -256,11 +260,13 @@ interface StaffRun {
 
 async function startStaff(kind: 'student' | 'faculty', index: number, isFinished: () => boolean): Promise<StaffRun> {
   const c = await newClient();
-  await c.call(FUNCTION_NAMES.staffLogin, { code: STAFF_CODE, role: kind });
-  await c.refresh();
   const slotId = kind === 'student' ? `s${index + 1}` : FACULTY_SLOT_ID;
-  if (kind === 'student') await c.call(FUNCTION_NAMES.claimSlot, { slotId });
-  else await c.call(FUNCTION_NAMES.setBooth, { booth: `F-${index + 1}` });
+  // 役割と担当はコードで決まる。学生は枠のコードでログインすると、空いていればそのまま枠を占有する
+  const login = await c.call<{ code: string }, { slotId: string | null }>(FUNCTION_NAMES.staffLogin, { code: kind === 'student' ? SLOT_CODES[slotId]! : FACULTY_CODE });
+  await c.refresh();
+  if (kind === 'student') {
+    if (login.slotId !== slotId) await c.call(FUNCTION_NAMES.claimSlot, { slotId });
+  } else await c.call(FUNCTION_NAMES.setBooth, { booth: `F-${index + 1}` });
 
   let stopped = false;
   let waiting = 0;

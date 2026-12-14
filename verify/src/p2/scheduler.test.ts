@@ -19,6 +19,7 @@ import {
   WARMUP_BEFORE_OPEN_MS,
   tick,
 } from '../../../functions/src/core/scheduler.js';
+import { closeEvent } from '../../../functions/src/core/lifecycle.js';
 import * as staff from '../../../functions/src/core/staff.js';
 import * as visitor from '../../../functions/src/core/visitor.js';
 import {
@@ -210,6 +211,31 @@ describe('閉場＋1時間の削除', () => {
     await closedEventWithData();
     expect((await tick(at(CLOSES.getTime() + PURGE_AFTER_CLOSE_MS - 1))).purged).toEqual([]);
     expect((await db.collection(paths.tickets('e1')).get()).size).toBe(2);
+  });
+
+  it('管理画面から予定より早く閉場したときは、予定の閉場時刻ではなく実際に閉場した時刻の1時間後に消す', async () => {
+    await seedEvent();
+    await seedVisitors('e1', ['a']);
+    await issue('a');
+    const early = OPENS.getTime() + 30 * 60_000; // 予定の閉場（CLOSES）よりずっと前
+    expect(await closeEvent(db, 'e1', new Date(early))).toBe(true);
+    expect((await read<EventDoc>(paths.event('e1'))).closedAt?.toMillis()).toBe(early);
+
+    expect((await tick(at(early + PURGE_AFTER_CLOSE_MS - 1))).purged).toEqual([]);
+    expect((await db.collection(paths.tickets('e1')).get()).size).toBe(1);
+    expect((await tick(at(early + PURGE_AFTER_CLOSE_MS))).purged).toEqual(['e1']);
+    expect((await db.collection(paths.tickets('e1')).get()).size).toBe(0);
+  });
+
+  it('定期処理が閉場したときも closedAt を残す。closedAt が無い既存のイベントは予定の閉場時刻から数える', async () => {
+    await seedEvent();
+    await tick(at(CLOSES.getTime() + 1000));
+    expect((await read<EventDoc>(paths.event('e1'))).closedAt?.toMillis()).toBe(CLOSES.getTime() + 1000);
+
+    await clearFirestore();
+    await seedEvent({ state: 'closed' }); // closedAt なし
+    expect((await tick(at(CLOSES.getTime() + PURGE_AFTER_CLOSE_MS - 1))).purged).toEqual([]);
+    expect((await tick(at(CLOSES.getTime() + PURGE_AFTER_CLOSE_MS))).purged).toEqual(['e1']);
   });
 
   it('統計を保存し、統計以外（整理券・枠・匿名ユーザーなど）を削除して purged にする', async () => {

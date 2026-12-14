@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { paths, type EventDoc, type VisitorDoc } from '@nt/shared';
 import { clients } from '../firebase';
 import { navigate, useAuthState, useDoc, usePath } from '../lib/hooks';
+import { clockJst } from '../lib/jst';
 import { Header, Loading } from '../ui';
 import { Gate } from './Gate';
 import { Slots } from './Slots';
@@ -111,14 +112,13 @@ export function VisitorApp() {
     );
   }
   if (ev.state === 'scheduled') {
-    const t = new Date(ev.opensAt.toMillis());
     return (
       <main className="page">
         <Header eyebrow="個別相談 · CONSULTATION" />
         <div className="card pad">
           <h1 className="t2">まもなく受付を始めます</h1>
           <p className="p">
-            受付開始は <b className="num">{t.getHours()}:{String(t.getMinutes()).padStart(2, '0')}</b> です。この画面を開いたままお待ちください。
+            受付開始は <b className="num">{clockJst(ev.opensAt.toMillis())}</b> です。この画面を開いたままお待ちください。
           </p>
         </div>
       </main>

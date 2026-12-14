@@ -93,7 +93,8 @@ export async function tick(deps: Deps): Promise<TickResult> {
         // 閉場の後片付けが途中で止まっていたら続きを行う（有効な整理券が1枚でも残っていれば）
         const left = await db.collection(paths.tickets(eid)).where('state', 'in', [...ACTIVE_TICKET_STATES]).limit(1).get();
         if (!left.empty) await expireRemaining(db, eid, now);
-        if (t >= closesAt + PURGE_AFTER_CLOSE_MS) {
+        // 削除は実際に閉場した時刻から1時間後（早めに「いま閉場する」を押したときも、プライバシーの約束どおり）
+        if (t >= (event.closedAt?.toMillis() ?? closesAt) + PURGE_AFTER_CLOSE_MS) {
           await purgeEvent(deps, eid, now);
           result.purged.push(eid);
           state = 'purged';

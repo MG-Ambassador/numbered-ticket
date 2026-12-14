@@ -33,7 +33,9 @@ export async function closeEvent(db: Firestore, eid: string, now: Date): Promise
   const changed = await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, ref);
     if (event.state === 'closed' || event.state === 'purged') return false;
-    tx.update(ref, { state: 'closed', updatedAt: Timestamp.fromDate(now) });
+    const ts = Timestamp.fromDate(now);
+    // closedAt: 閉場の1時間後の削除は、予定の閉場時刻ではなく実際に閉場した時刻から数える（早めに閉場したときも）
+    tx.update(ref, { state: 'closed', closedAt: ts, updatedAt: ts });
     return true;
   });
   await expireRemaining(db, eid, now);

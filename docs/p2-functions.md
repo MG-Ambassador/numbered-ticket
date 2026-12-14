@@ -178,7 +178,7 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 | 閉場時刻 | `closeEvent`（管理者の閉場と同じ）。auditLog の actor は `system` |
 | 開場中は毎回 | スキップの復帰期限切れ（`expireSkipped`） |
 | 閉場後は毎回 | 有効な整理券が残っていれば後片付けの続き（1件だけ読んで確かめる） |
-| 閉場＋1時間 | 削除（`purgeEvent`） |
+| 閉場＋1時間 | 削除（`purgeEvent`）。「閉場」は実際に閉場した時刻（`closedAt`）で、管理画面から予定より早く閉場したときもその1時間後。`closedAt` が無い既存のイベントは `closesAt` から数える |
 
 **スキップの復帰期限**: `tickets (state, returnDeadline)` の索引で `returnDeadline < 今` のスキップ中を探し、1件ずつトランザクションで expired にする（列の skipped・board・入場記録の有効な整理券からも外す）。復帰は `今 <= 期限`、無効化は `今 > 期限` なので、期限ちょうどは復帰できる側。期限の直後に復帰と定期処理が同時に走っても、どちらか一方だけが通ることをテストで確かめた。定期処理は1分ごとなので、期限から無効化まで最大1分ほど遅れる（その間の復帰は関数側で拒否する）。
 
