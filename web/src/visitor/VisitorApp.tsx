@@ -68,6 +68,8 @@ export function VisitorApp() {
   const event = useDoc<EventDoc>(c.db, eid ? paths.event(eid) : null);
   const visitor = useDoc<VisitorDoc>(c.db, eid && uid ? paths.visitor(eid, uid) : null);
   const [lastTicket, setLastTicket] = useState<string | null>(readLastTicket);
+  // 受付終了・開始前の画面から、別のイベントの入場コードで入り直す
+  const [reenter, setReenter] = useState(false);
 
   const activeTicketId = visitor.status === 'ok' ? (visitor.data?.activeTicketId ?? null) : null;
 
@@ -95,8 +97,17 @@ export function VisitorApp() {
 
   // 入場前（またはクレームのイベントが読めない＝消された）
   const ev = event.status === 'ok' ? event.data : null;
-  if (!eid || event.status === 'error' || (event.status === 'ok' && (!ev || ev.state === 'purged'))) {
-    return <Gate c={c} onEntered={(r) => (r.activeTicketId ? openTicket(r.activeTicketId) : navigate('/slots'))} />;
+  if (reenter || !eid || event.status === 'error' || (event.status === 'ok' && (!ev || ev.state === 'purged'))) {
+    return (
+      <Gate
+        c={c}
+        onEntered={(r) => {
+          setReenter(false);
+          if (r.activeTicketId) openTicket(r.activeTicketId);
+          else navigate('/slots');
+        }}
+      />
+    );
   }
   if (event.status === 'loading' || visitor.status === 'loading' || !ev || !uid) return <Loading />;
 
@@ -107,6 +118,9 @@ export function VisitorApp() {
         <div className="card pad">
           <h1 className="t2">本日の受付は終了しました</h1>
           <p className="p">ご来場ありがとうございました。整理券と聞きたいことのメモは削除しました。</p>
+          <button type="button" className="btn2" style={{ marginTop: 16 }} onClick={() => setReenter(true)}>
+            別の入場コードで入る
+          </button>
         </div>
       </main>
     );
@@ -120,6 +134,9 @@ export function VisitorApp() {
           <p className="p">
             受付開始は <b className="num">{clockJst(ev.opensAt.toMillis())}</b> です。この画面を開いたままお待ちください。
           </p>
+          <button type="button" className="btn2" style={{ marginTop: 16 }} onClick={() => setReenter(true)}>
+            別の入場コードで入る
+          </button>
         </div>
       </main>
     );

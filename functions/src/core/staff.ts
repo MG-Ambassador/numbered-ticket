@@ -26,7 +26,7 @@ import { writeBoardSlot } from './board.js';
 import { BOOTH, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
-import { findActiveEvent } from './event.js';
+import { findActiveEvents } from './event.js';
 import { rateLimitRef, readRateLimit, recordFailure, retryAfterSeconds } from './rateLimit.js';
 import {
   callNextOp,
@@ -75,8 +75,9 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
   const me = requireAnonymous(caller);
   const now = deps.now();
   const { db } = deps;
-  const { eid, event } = await findActiveEvent(db);
-  const deviceRef = rateLimitRef(db, eid, deps.rateLimitSecret(), 'staffDevice', me.uid);
+  // 受付中のイベントが複数あっても、コードが一致したイベントのスタッフになる
+  const { anchor, all } = await findActiveEvents(db);
+  const deviceRef = rateLimitRef(db, anchor.eid, deps.rateLimitSecret(), 'staffDevice', me.uid);
   const code = normalizeCode(req?.code, 8);
 
   const result = await runTx(db, async (tx) => {
@@ -84,14 +85,22 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
     const wait = retryAfterSeconds(device, now);
     if (wait) return { ok: false as const, retryAfterSeconds: wait };
 
-    const secrets = await tx.get(db.doc(paths.secretCodes(eid)));
-    const staffRef = db.doc(paths.staff(eid, me.uid));
-    const staffSnap = await tx.get(staffRef);
-    const hit = matchStaffCode(secrets.exists ? (secrets.data() as SecretCodesDoc) : null, code);
-    if (!hit) {
+    // すべてのイベントのコードと照合してから決める（途中で抜けない）。同じコードが複数のイベントにあれば開場が早いほう
+    const secrets = await Promise.all(all.map(({ eid }) => tx.get(db.doc(paths.secretCodes(eid)))));
+    let found: { target: (typeof all)[number]; hit: NonNullable<ReturnType<typeof matchStaffCode>> } | null = null;
+    all.forEach((target, i) => {
+      const snap = secrets[i]!;
+      const hit = matchStaffCode(snap.exists ? (snap.data() as SecretCodesDoc) : null, code);
+      if (hit && !found) found = { target, hit };
+    });
+    if (!found) {
       recordFailure(tx, device, now);
       return { ok: false as const, retryAfterSeconds: null };
     }
+    const { target, hit } = found as { target: (typeof all)[number]; hit: NonNullable<ReturnType<typeof matchStaffCode>> };
+    const { eid, event } = { eid: target.eid, event: target.event };
+    const staffRef = db.doc(paths.staff(eid, me.uid));
+    const staffSnap = await tx.get(staffRef);
     const { role, slotId: allowedSlotId } = hit;
     const prev = staffSnap.exists ? (staffSnap.data() as StaffDoc) : null;
     // 担当を持ったまま別の担当のコードで入り直すと、枠やブースが残ってしまう
@@ -112,17 +121,17 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
     if (prev) tx.update(staffRef, { role, allowedSlotId, slotId, booth, loggedInAt: ts, lastSeenAt: ts });
     else tx.create(staffRef, { role, allowedSlotId, slotId, booth: null, loggedInAt: ts, lastSeenAt: ts, expireAt: expireAtFor(event) } satisfies StaffDoc);
     if (claim && allowedSlotId) occupy(tx, db, eid, allowedSlotId, claim, me.uid, now);
-    return { ok: true as const, role, slotId, booth };
+    return { ok: true as const, eid, role, slotId, booth };
   });
 
   if (!result.ok) {
     if (result.retryAfterSeconds) fail('resource-exhausted', 'rateLimited', { retryAfterSeconds: result.retryAfterSeconds });
     fail('permission-denied', 'wrongCode');
   }
-  if (me.eid !== eid || me.role !== result.role) {
-    await deps.auth.setCustomUserClaims(me.uid, { eid, role: result.role });
+  if (me.eid !== result.eid || me.role !== result.role) {
+    await deps.auth.setCustomUserClaims(me.uid, { eid: result.eid, role: result.role });
   }
-  return { eid, role: result.role, slotId: result.slotId, booth: result.booth };
+  return { eid: result.eid, role: result.role, slotId: result.slotId, booth: result.booth };
 }
 
 // ---------------------------------------------------------------------------

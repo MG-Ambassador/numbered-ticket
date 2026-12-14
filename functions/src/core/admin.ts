@@ -123,10 +123,8 @@ async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Pro
   const ts = Timestamp.fromDate(now);
   const ref = db.collection('events').doc();
   const event: EventDoc = { kind: kind as EventKind, ...v, state: 'scheduled', nextTicketNumber: DEFAULTS.firstTicketNumber, paused: false, updatedAt: ts };
-  const entryCode = generateCode(7);
   // ブース型には教員がいないので、教員コードも教員枠も作らない
   const hasFaculty = eventHasFaculty(event);
-  const codes: SecretCodesDoc = { entryCode, facultyCode: hasFaculty ? generateCode(8, [entryCode]) : null, slotCodes: {}, updatedAt: ts };
   const faculty: FacultySlotDoc = {
     kind: 'faculty',
     order: 1000,
@@ -141,6 +139,10 @@ async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Pro
   };
 
   await runTx(db, async (tx) => {
+    // コードは、受付中のほかのイベントのコードとも重ならないように作る（読み取りは書き込みの前）
+    const others = await otherActiveCodes(tx, db, null);
+    const entryCode = generateCode(7, others);
+    const codes: SecretCodesDoc = { entryCode, facultyCode: hasFaculty ? generateCode(8, [...others, entryCode]) : null, slotCodes: {}, updatedAt: ts };
     tx.create(ref, event);
     tx.create(db.doc(paths.secretCodes(ref.id)), codes);
     if (hasFaculty) {
@@ -244,6 +246,19 @@ export function allCodes(codes: SecretCodesDoc): string[] {
   return [codes.entryCode, ...(codes.facultyCode ? [codes.facultyCode] : []), ...Object.values(codes.slotCodes ?? {})];
 }
 
+/**
+ * ほかの受付中（scheduled / open）のイベントのコードすべて。新しいコードを作るとき、これとも重ならないようにする。
+ * 入場コード・スタッフコードは、コードだけでイベントを決める（visitor.enterEvent・staff.staffLogin）ので、
+ * 受付中のイベントのあいだで同じコード・先頭4桁が重なると、どのイベントか決められない。
+ * トランザクションの最初（書き込みの前）に呼ぶ
+ */
+export async function otherActiveCodes(tx: Transaction, db: Firestore, exceptEid: string | null): Promise<string[]> {
+  const events = await tx.get(db.collection('events').where('state', 'in', ['scheduled', 'open']));
+  const ids = events.docs.map((d) => d.id).filter((id) => id !== exceptEid);
+  const snaps = await Promise.all(ids.map((id) => tx.get(db.doc(paths.secretCodes(id)))));
+  return snaps.flatMap((snap) => (snap.exists ? allCodes(snap.data() as SecretCodesDoc) : []));
+}
+
 async function codesResponse(tx: Transaction, db: Firestore, eid: string, codes: SecretCodesDoc): Promise<ViewCodesResponse> {
   const slots = await tx.get(db.collection(paths.slots(eid)).orderBy('order'));
   const slotCodes = slots.docs
@@ -281,7 +296,7 @@ async function reissueCode(deps: Deps, me: Caller, eid: string, kind: 'entry' | 
     if (kind === 'slot' && !eventHasStudents(event)) fail('failed-precondition', 'noStudentSlots');
     const ref = db.doc(paths.secretCodes(eid));
     const codes = await getOrFail<SecretCodesDoc>(tx, ref);
-    const avoid = allCodes(codes);
+    const avoid = [...allCodes(codes), ...(await otherActiveCodes(tx, db, eid))];
     const next: SecretCodesDoc = { ...codes, slotCodes: { ...(codes.slotCodes ?? {}) }, updatedAt: Timestamp.fromDate(now) };
     if (kind === 'entry') next.entryCode = generateCode(7, avoid);
     else if (kind === 'faculty') next.facultyCode = generateCode(8, avoid);
@@ -318,6 +333,7 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
     if (event.state === 'closed' || event.state === 'purged') fail('failed-precondition', 'invalidState');
     const codesRef = db.doc(paths.secretCodes(eid));
     const codes = await getOrFail<SecretCodesDoc>(tx, codesRef);
+    const others = await otherActiveCodes(tx, db, eid);
     const existing = await Promise.all(
       inputs.map(async (s) => {
         if (!s.id) return null;
@@ -374,7 +390,7 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
     // 新しい枠には、その枠専用のスタッフコードを作る
     const slotCodes = { ...(codes.slotCodes ?? {}) };
     for (const w of writes) {
-      if (!slotCodes[w.id]) slotCodes[w.id] = generateCode(8, allCodes({ ...codes, slotCodes }));
+      if (!slotCodes[w.id]) slotCodes[w.id] = generateCode(8, [...others, ...allCodes({ ...codes, slotCodes })]);
     }
 
     // ---- 書き込み ----

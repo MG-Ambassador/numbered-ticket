@@ -36,10 +36,13 @@ export function ticketIdOf(req: { ticketId?: unknown } | null | undefined): stri
   return id;
 }
 
-/** 区切りのハイフン・空白を取り除き、digits 桁の数字なら返す */
+/**
+ * 区切りのハイフン・空白を取り除き、digits 桁の数字なら返す。
+ * 日本語キーボードの全角数字・全角ハイフン（０３８－４７１２）も、半角にそろえて受ける
+ */
 export function normalizeCode(raw: unknown, digits: number): string | null {
-  if (typeof raw !== 'string') return null;
-  const code = raw.replace(/[\s-]/g, '');
+  if (typeof raw !== 'string' || raw.length > 64) return null;
+  const code = raw.normalize('NFKC').replace(/[\s\-‐‑‒–—―−ー]/g, '');
   return new RegExp(`^\\d{${digits}}$`).test(code) ? code : null;
 }
 
