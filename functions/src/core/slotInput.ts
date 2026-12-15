@@ -1,5 +1,5 @@
 // 枠の登録内容の検証と CSV の読み込み（A-04）。URL・SNS の ID を含む入力は拒否する。
-import { DEFAULTS, type FacultyProfile, SlotRowError, StudentSlotInput } from '@nt/shared';
+import { DEFAULTS, SLOT_ID_PATTERN, type FacultyProfile, SlotRowError, StudentSlotInput } from '@nt/shared';
 
 export const LIMITS = {
   nickname: 20,
@@ -17,6 +17,7 @@ export const LIMITS = {
 /**
  * URL・SNS の ID らしいもの。全角は NFKC で半角にしてから調べる。
  * 例: https://… / www.… / example.com / @handle / 「インスタ: xxx」「LINE ID」
+ * 英字の SNS 名は単語の先頭だけを見る（Deadline: や Online: を LINE の ID と取り違えない）
  */
 export function containsContact(text: string): boolean {
   const t = text.normalize('NFKC');
@@ -24,8 +25,8 @@ export function containsContact(text: string): boolean {
     /(https?:|www\.)/i.test(t) ||
     /[a-z0-9-]+\.(com|net|org|jp|io|me|co|ly|app|link|page|dev|info|xyz|tv|gg)\b/i.test(t) ||
     /@[a-z0-9_.]{2,}/i.test(t) ||
-    /(line|insta(gram)?|twitter|tiktok|discord|threads|facebook|インスタ|ツイッター|ライン|ティックトック)\s*(id|アカ(ウント)?)?\s*[:：=]/i.test(t) ||
-    /(line|インスタ|twitter)\s*id/i.test(t)
+    /(?<![a-z0-9])(line|insta(gram)?|twitter|tiktok|discord|threads|facebook|ig|インスタ|ツイッター|ライン|ティックトック)\s*(id|アカ(ウント)?)?\s*[:：=]/i.test(t) ||
+    /(?<![a-z0-9])(line|インスタ|ライン|twitter)\s*id/i.test(t)
   );
 }
 
@@ -52,12 +53,10 @@ export function normalizeConsultMinutes(value: unknown, row: number, errors: Err
   return value;
 }
 
-export const SLOT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
 /** 学生枠1件を検証して正規化する。誤りは errors に積む */
 export function normalizeStudentSlot(input: StudentSlotInput, row: number, errors: Errors): StudentSlotInput {
   const id = input.id === undefined || input.id === '' ? undefined : String(input.id).trim();
-  if (id !== undefined && (!SLOT_ID_PATTERN.test(id) || id === 'faculty')) errors.push({ row, field: 'id', message: 'ID は英数字・_・- で 64 文字までです' });
+  if (id !== undefined && (!SLOT_ID_PATTERN.test(id) || id === 'faculty')) errors.push({ row, field: 'id', message: 'ID は英数字・_・- で 64 文字までです（__x__ の形や constructor などは使えません）' });
   const nickname = text(errors, row, 'nickname', input.nickname, LIMITS.nickname, true);
   const department = text(errors, row, 'department', input.department, LIMITS.department, false);
   const bio = text(errors, row, 'bio', input.bio, LIMITS.bio, false);

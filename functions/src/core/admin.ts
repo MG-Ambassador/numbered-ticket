@@ -39,6 +39,7 @@ import { generateCode } from './codes.js';
 import { BOOTH, MAX_ADMIN_BOOTHS, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, runTx, ticketIdOf } from './common.js';
 import type { Caller, Deps } from './context.js';
 import { fail } from './errors.js';
+import { listActiveEvents } from './event.js';
 import { closeEvent, openEvent } from './lifecycle.js';
 import * as operators from './operators.js';
 import { callNextOp, completeConsultOp, loadSlot, requireStaffEvent, returnTicketOp, skipTicketOp, startConsultOp, type QueueTarget } from './queueOps.js';
@@ -390,7 +391,7 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
     // 新しい枠には、その枠専用のスタッフコードを作る
     const slotCodes = { ...(codes.slotCodes ?? {}) };
     for (const w of writes) {
-      if (!slotCodes[w.id]) slotCodes[w.id] = generateCode(8, [...others, ...allCodes({ ...codes, slotCodes })]);
+      if (!Object.hasOwn(slotCodes, w.id)) slotCodes[w.id] = generateCode(8, [...others, ...allCodes({ ...codes, slotCodes })]);
     }
 
     // ---- 書き込み ----
@@ -660,9 +661,13 @@ async function dashboard(deps: Deps, eid: string): Promise<DashboardResponse> {
   const { db } = deps;
   const now = deps.now();
   const since = Timestamp.fromMillis(now.getTime() - 10 * 60_000);
+  // コードの失敗の記録は、受付中のイベントのあいだでは開場が最も早いイベント（anchor）にまとめて置く（event.findActiveEvents）。
+  // 会場全体の数なので、受付中のどのイベントのダッシュボードにも同じ値を出す。受付中でないイベントは自分の記録を見る
+  const active = await listActiveEvents(db);
+  const limitsEid = active.some((a) => a.eid === eid) ? active[0]!.eid : eid;
   const [issued, limits] = await Promise.all([
     db.collection(paths.tickets(eid)).where('createdAt', '>=', since).count().get(),
-    db.collection(`events/${eid}/rateLimits`).get(),
+    db.collection(`events/${limitsEid}/rateLimits`).get(),
   ]);
   let entry = 0;
   let staff = 0;

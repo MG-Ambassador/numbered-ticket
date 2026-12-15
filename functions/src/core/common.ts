@@ -1,9 +1,9 @@
 import { Timestamp, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { ACTIVE_TICKET_STATES, TTL_AFTER_CLOSE_HOURS, type EventDoc, type TicketState } from '@nt/shared';
+import { ACTIVE_TICKET_STATES, SLOT_ID_PATTERN, TTL_AFTER_CLOSE_HOURS, type EventDoc, type TicketState } from '@nt/shared';
 import { fail } from './errors.js';
 
-export const SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const SLOT_ID = SLOT_ID_PATTERN;
 export const TICKET_ID = /^[A-Za-z0-9]{1,64}$/;
 /** 教員のブース番号（例: S-1） */
 export const BOOTH = /^[0-9A-Za-z-]{1,16}$/;

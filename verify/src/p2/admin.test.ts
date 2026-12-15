@@ -401,10 +401,10 @@ describe('A-04 枠の登録', () => {
   });
 
   it('URL・SNS の ID の判定', () => {
-    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x']) {
+    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x', 'ライン ID', 'ig: taro', 'LINE：abc']) {
       expect(containsContact(t), t).toBe(true);
     }
-    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA']) {
+    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA', 'Deadline: 5/1', 'Online: 参加できます', 'Timeline：2年間']) {
       expect(containsContact(t), t).toBe(false);
     }
   });

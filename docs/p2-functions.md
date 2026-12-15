@@ -128,9 +128,10 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 
 **運営アカウント**（2026-11-27 から。明学の質問箱 `meigaku-question-box` の運営ID＋パスワード方式と同じ体系）:
 
-- `operators/{運営ID}` に `{ displayName, role, passwordHash, active, mustChange, version }`。パスワードは scrypt（N=16384, r=8, p=5, ユーザーごとの salt）のハッシュだけを保存し、15〜128文字。運営IDは半角英数字・`-`・`_` の3〜40文字（小文字に正規化）
+- `operators/{運営ID}` に `{ displayName, role, passwordHash, active, mustChange, version }`。パスワードは scrypt（N=16384, r=8, p=5, ユーザーごとの salt）のハッシュだけを保存し、15〜128文字。運営IDは半角英数字・`-`・`_` の3〜40文字（小文字に正規化。Firestore の予約 ID の形 `__x__` は不可）
 - ログイン `operatorLogin`（未ログインで呼べる）: 運営ID＋パスワードを照合して Firebase のカスタムトークン（クレーム `admin`・`opId`・`opv`）を返し、画面は `signInWithCustomToken` で入る。未登録 ID・停止中・誤りはどれも同じ `invalidCredentials`（未登録 ID でも同じ計算をする）。試行は成否にかかわらず数え、IP ごとに10分30回・運営IDごとに15分10回まで
 - 有効期間は8時間・延長なし（ID トークンの `auth_time` で判定。ルールも同じ）。管理画面のログインはタブを閉じると消える（`browserSessionPersistence`）
+- 停止・再発行・ロール変更・ID 変更で無効になったログインは、画面を開いたままでも1分以内にログイン画面へ戻る（`AdminApp` が1分ごと・タブに戻ったときに `me` を呼ぶ。操作の callable は毎回確かめる）。アカウントを変更する操作（作成・再発行・停止・再開・ロール変更・他人の ID/名前の変更）は、トランザクションの中で操作者本人のログイン（`active`・`version`）を読み直す。システム管理者2人が同時に互いを停止しても、片方は `sessionExpired` になり、有効な管理者が0人にならない
 - `version` を進める操作（パスワード変更・再発行・停止・再開・ロール変更）で、そのアカウントの全ログインが次の操作から無効になる（callable は毎回 `operators` を読んで照合、ルールは `get()`）
 - 仮パスワードのまま（`mustChange`）は `me` と `changePassword` しか呼べない
 - ロール5種（開発者・責任者・教員・アンバサダー・スタッフ）と、op ごとの必要な権限は `shared/src/roles.ts`（`ADMIN_OP_PERMISSIONS`）。画面は表示を絞るだけで、判定は関数
@@ -194,3 +195,7 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 - `issueTicket`・`callNext` の `minInstances: 1`（開催日のみ）、App Check の強制は P4 で設定する
 - 本番へのデプロイ: 関数・索引・TTL をまとめて行う。索引・TTL は 7.4-5 の TTL 計測（`verifyTtl`）が終わってから。初回のデプロイで Cloud Scheduler の API の有効化を求められる（ジョブは月3件まで無料。`scheduledTick` の1件だけ）→ 2026-11-24 に P3 時点のコードでデプロイし、2026-11-26 に main（PR #4・#5 を含む）に追いついた（[p4-integration.md](p4-integration.md)）
 - E2E では Functions Emulator が `RATE_LIMIT_SECRET` を demo プロジェクトの Secret Manager に取りに行き、403 のログが出る。値は Emulator 用の既定値に切り替わるので、テストには影響しない
+
+**枠の ID・ダッシュボード（複数の受付中イベント）**:
+- 枠の ID は英数字・`_`・`-` の1〜64文字（`SLOT_ID_PATTERN`）。Firestore の予約 ID（`__x__`）と、オブジェクトの既存のプロパティ名（`constructor`・`toString` など。`slotCodes[id]` が最初から値を持って見え、スタッフコードが作られなくなる）は使えない
+- `dashboard` のコードの失敗数は、受付中のイベントのあいだでは開場が最も早いイベントの `rateLimits` にまとめて置かれた会場全体の値を、受付中のどのイベントでも同じに出す（受付中でないイベントは自分の記録）
