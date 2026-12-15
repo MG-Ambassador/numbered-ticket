@@ -36,11 +36,11 @@ import {
 } from '@nt/shared';
 import { rebuildBoard, writeBoardSlot, type BoardOverrides } from './board.js';
 import { generateCode } from './codes.js';
-import { BOOTH, MAX_ADMIN_BOOTHS, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, runTx, ticketIdOf } from './common.js';
+import { BOOTH, MAX_ADMIN_BOOTHS, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, refreshExpireAt, runTx, ticketIdOf } from './common.js';
 import type { Caller, Deps } from './context.js';
 import { fail } from './errors.js';
 import { listActiveEvents } from './event.js';
-import { closeEvent, openEvent } from './lifecycle.js';
+import { closeEvent, openEvent, reopenEvent } from './lifecycle.js';
 import * as operators from './operators.js';
 import { callNextOp, completeConsultOp, loadSlot, requireStaffEvent, returnTicketOp, skipTicketOp, startConsultOp, type QueueTarget } from './queueOps.js';
 import { containsContact, csvToSlots, normalizeConsultMinutes, normalizeFacultyProfile, normalizeStudentSlot } from './slotInput.js';
@@ -71,6 +71,11 @@ function audit(
     expireAt: expireAtFor(event),
   };
   (w as Transaction).create(db.collection(paths.auditLog(eid)).doc(), doc);
+}
+
+/** 削除済み（purged）の回は、名前の変更とフォルダ・ごみ箱の移動しかできない。ほかの操作は理由つきで断る */
+function assertNotPurged(event: EventDoc): void {
+  if (event.state === 'purged') fail('failed-precondition', 'eventPurged');
 }
 
 function eidOf(req: { eid?: unknown }): string {
@@ -168,9 +173,10 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<O
   const { db } = deps;
   const now = deps.now();
   const ref = db.doc(paths.event(eid));
+  let moved: EventDoc | null = null;
   await runTx(db, async (tx) => {
+    moved = null;
     const event = await getOrFail<EventDoc>(tx, ref);
-    if (event.state === 'closed' || event.state === 'purged') fail('failed-precondition', 'invalidState');
     const current: Omit<EventSettings, 'kind'> = {
       title: event.title,
       opensAt: new Date(event.opensAt.toMillis()).toISOString(),
@@ -179,9 +185,16 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<O
       skipReturnMinutes: event.skipReturnMinutes,
       themes: event.themes,
     };
+    // 削除済みの回は名前だけ変えられる（記録は消えているので、ボードの作り直しも監査もしない。フォルダの移動と同じ扱い）
+    if (event.state === 'purged') {
+      const keys = Object.keys(patch ?? {});
+      if (keys.length === 0 || keys.some((k) => k !== 'title')) fail('failed-precondition', 'eventPurged');
+      tx.update(ref, { title: validateSettings({ ...current, title: patch.title as string }).title });
+      return;
+    }
     const v = validateSettings({ ...current, ...(patch ?? {}) });
     // 開場中に開場時刻を未来へ変えたら開場前に戻す（入力違いで開場してしまったときの戻し方）。
-    // 入場した方・整理券があるときは、締め出すことになるので断る
+    // 入場した方・整理券があるときは、締め出すことになるので断る。閉場後（削除前）は状態を変えない（開き直しは reopenEvent）
     let state = event.state;
     if (state === 'open' && v.opensAt.toMillis() > now.getTime()) {
       const [visitors, tickets] = await Promise.all([
@@ -196,8 +209,11 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<O
     tx.update(ref, { ...v, state, updatedAt: next.updatedAt });
     const detail: Record<string, string> = { fields: Object.keys(patch ?? {}).sort().join(',') };
     if (state !== event.state) detail.state = state;
-    audit(tx, db, eid, event, me, 'event.update', eid, detail, now);
+    audit(tx, db, eid, next, me, 'event.update', eid, detail, now);
+    if (v.closesAt.toMillis() !== event.closesAt.toMillis()) moved = next;
   });
+  // 閉場時刻が変わったら、すでにある来場者・スタッフ・整理券・記録の期限（TTL）も付け直す
+  if (moved) await refreshExpireAt(db, eid, moved);
 }
 
 /** フォルダの名前の上限（文字数）。Room 一覧の見出しに収まる長さ */
@@ -224,7 +240,8 @@ async function setEventFolder(deps: Deps, me: Caller, eid: string, folder: unkno
 
 /**
  * ごみ箱に入れる・戻す。閉場後のイベントは自動ではアーカイブに入り、ごみ箱へは運営が手で移す。
- * 入れられるのは閉場後の削除が済んだ（purged）イベントだけ（整理券の削除前に完全削除が走らないように）。表示のためだけの値でボードは作り直さない
+ * 入れられるのは閉場後（closed・purged）のイベントだけ。ごみ箱を空にする（emptyTrash）で消えるのは削除が済んだ（purged）ものだけなので、
+ * 閉場後1時間以内（削除前）のイベントを入れても、整理券の削除前に完全削除が走ることはない。表示のためだけの値でボードは作り直さない
  */
 async function setEventTrashed(deps: Deps, eid: string, trashed: unknown): Promise<void> {
   if (typeof trashed !== 'boolean') fail('invalid-argument', 'invalidInput');
@@ -233,7 +250,7 @@ async function setEventTrashed(deps: Deps, eid: string, trashed: unknown): Promi
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, ref);
     if ((event.trashed ?? false) === trashed) return;
-    if (trashed && event.state !== 'purged') fail('failed-precondition', 'invalidState');
+    if (trashed && event.state !== 'purged' && event.state !== 'closed') fail('failed-precondition', 'invalidState');
     tx.update(ref, { trashed });
   });
 }
@@ -278,6 +295,7 @@ async function viewCodes(deps: Deps, me: Caller, eid: string): Promise<ViewCodes
   const now = deps.now();
   return runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     const codes = await getOrFail<SecretCodesDoc>(tx, db.doc(paths.secretCodes(eid)));
     const res = await codesResponse(tx, db, eid, codes);
     audit(tx, db, eid, event, me, 'code.view', null, {}, now);
@@ -293,6 +311,7 @@ async function reissueCode(deps: Deps, me: Caller, eid: string, kind: 'entry' | 
   const now = deps.now();
   return runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     if (kind === 'faculty' && !eventHasFaculty(event)) fail('failed-precondition', 'noFacultySlot');
     if (kind === 'slot' && !eventHasStudents(event)) fail('failed-precondition', 'noStudentSlots');
     const ref = db.doc(paths.secretCodes(eid));
@@ -330,8 +349,8 @@ async function saveStudentSlots(deps: Deps, me: Caller, eid: string, inputs: Stu
   return runTx(db, async (tx) => {
     // ---- 読み取り ----
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     if (!eventHasStudents(event)) fail('failed-precondition', 'noStudentSlots');
-    if (event.state === 'closed' || event.state === 'purged') fail('failed-precondition', 'invalidState');
     const codesRef = db.doc(paths.secretCodes(eid));
     const codes = await getOrFail<SecretCodesDoc>(tx, codesRef);
     const others = await otherActiveCodes(tx, db, eid);
@@ -428,6 +447,7 @@ async function updateFacultyProfile(deps: Deps, me: Caller, eid: string, input: 
   const now = deps.now();
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     if (!eventHasFaculty(event)) fail('failed-precondition', 'noFacultySlot');
     await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, FACULTY_SLOT_ID)));
     tx.update(db.doc(paths.slot(eid, FACULTY_SLOT_ID)), { profile, updatedAt: Timestamp.fromDate(now) });
@@ -446,6 +466,7 @@ async function deleteSlot(deps: Deps, me: Caller, eid: string, slotId: string): 
   const now = deps.now();
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     const slot = await getOrFail<StudentSlotDoc>(tx, db.doc(paths.slot(eid, slotId)));
     const queue = await getOrFail<QueueDoc>(tx, db.doc(paths.queue(eid, slotId)));
     if (slot.occupant || queue.booths.length + queue.waiting.length + queue.serving.length + queue.skipped.length > 0) {
@@ -483,6 +504,7 @@ async function setGlobalPaused(deps: Deps, me: Caller, eid: string, paused: unkn
   await runTx(db, async (tx) => {
     const ref = db.doc(paths.event(eid));
     const event = await getOrFail<EventDoc>(tx, ref);
+    assertNotPurged(event);
     if (event.paused === paused) return;
     const next: EventDoc = { ...event, paused, updatedAt: Timestamp.fromDate(now) };
     await rebuildBoard(tx, db, eid, next, now);
@@ -513,6 +535,7 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
   const now = deps.now();
   await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, db.doc(paths.event(eid)));
+    assertNotPurged(event);
     const slot = await getOrFail<SlotDoc>(tx, db.doc(paths.slot(eid, slotId)));
     const queue = await getOrFail<QueueDoc>(tx, db.doc(paths.queue(eid, slotId)));
     if (queueLimit !== undefined && !validQueueLimit(slot.kind, queueLimit)) fail('invalid-argument', 'invalidInput');
@@ -772,6 +795,13 @@ export async function admin(deps: Deps, caller: Caller | null, req: AdminRequest
     case 'closeEvent': {
       const eid = eidOf(req);
       if (await closeEvent(deps.db, eid, deps.now())) await withAudit(deps, me, eid, 'event.close');
+      return;
+    }
+    case 'reopenEvent': {
+      const eid = eidOf(req);
+      const closesAt = parseTime(req.closesAt);
+      await reopenEvent(deps.db, eid, closesAt, deps.now());
+      await withAudit(deps, me, eid, 'event.reopen', { closesAt: closesAt.toDate().toISOString() });
       return;
     }
     case 'setGlobalPaused':

@@ -23,7 +23,7 @@ const COLLAPSED_KEY = 'nt.admin.rooms.collapsed';
  * ごみ箱（アーカイブから手で入れたもの。運営責任者以上が空にできる）
  */
 type Tab = 'active' | 'archive' | 'trash';
-const tabOf = (e: AdminEvent): Tab => (e.trashed && e.state === 'purged' ? 'trash' : e.state === 'closed' || e.state === 'purged' ? 'archive' : 'active');
+const tabOf = (e: AdminEvent): Tab => (e.trashed && (e.state === 'closed' || e.state === 'purged') ? 'trash' : e.state === 'closed' || e.state === 'purged' ? 'archive' : 'active');
 const TABS: { id: Tab; label: string }[] = [
   { id: 'active', label: '通常' },
   { id: 'archive', label: 'アーカイブ' },
@@ -93,6 +93,8 @@ export function Rooms({
   const hero = openRooms.slice().sort(byUrgency)[0] ?? resume;
 
   const tabCount = (t: Tab) => events.filter((e) => tabOf(e) === t).length;
+  /** 空にできるのは、閉場後の削除が済んだものだけ */
+  const purgedTrash = events.filter((e) => tabOf(e) === 'trash' && e.state === 'purged').length;
   const shown = events.filter((e) => tabOf(e) === tab);
   // フォルダの並び: 中の一番急ぎの Room の順（開場中・近い開場前のあるフォルダが上）。フォルダなしは最後
   const groups = folderNames
@@ -190,7 +192,7 @@ export function Rooms({
       {tab === 'archive' && (
         <div className="trash-bar">
           <span className="bm grow">
-            閉場したファイルは自動でここに入ります。閉場の1時間後に整理券などを消し、統計だけを残します。統計を残す必要がなくなったファイルは、右の印からごみ箱に移せます。
+            閉場したファイルは自動でここに入ります。閉場の1時間後に整理券などを消し、統計だけを残します。閉場から1時間のあいだは、開いて設定を変えたり、もう一度開場したりできます。不要になったファイルは、右の印からごみ箱に移せます。
           </span>
         </div>
       )}
@@ -198,16 +200,16 @@ export function Rooms({
       {tab === 'trash' && (
         <div className="trash-bar">
           <span className="bm grow">
-            アーカイブから移したファイルです。右の印からアーカイブに戻せます。空にすると統計も含めて完全に消え、元に戻せません。
+            アーカイブから移したファイルです。右の印からアーカイブに戻せます。空にすると、閉場後の削除が済んだファイルが統計も含めて完全に消え、元に戻せません（閉場から1時間以内のファイルは削除が済むまで残ります）。
           </span>
           {canEmpty && (
             <button
               className="btn danger-fill sm"
-              disabled={tabCount('trash') === 0}
+              disabled={purgedTrash === 0}
               onClick={() =>
                 confirm({
                   title: 'ごみ箱を空にしますか',
-                  body: `ごみ箱の ${tabCount('trash')} 件のファイルを、統計も含めて完全に削除します。元に戻せません。`,
+                  body: `ごみ箱の ${purgedTrash} 件（閉場後の削除が済んだもの）を、統計も含めて完全に削除します。元に戻せません。`,
                   confirmLabel: '完全に削除する',
                   danger: true,
                   run: async () => {
@@ -269,7 +271,7 @@ export function Rooms({
                       canManage={canManage}
                       onOpen={() => onOpen(e.id)}
                       onMove={() => setDialog({ kind: 'move', event: e })}
-                      onTrash={canManage && e.state === 'purged' ? () => void setTrashed(e, !e.trashed) : undefined}
+                      onTrash={canManage && (e.state === 'closed' || e.state === 'purged') ? () => void setTrashed(e, !e.trashed) : undefined}
                     />
                   ))}
                 </ul>
@@ -368,7 +370,7 @@ function RoomRow({
   canManage: boolean;
   onOpen: () => void;
   onMove: () => void;
-  /** ごみ箱に移す・アーカイブに戻す（閉場後の削除が済んだファイルだけ） */
+  /** ごみ箱に移す・アーカイブに戻す（閉場したファイルだけ） */
   onTrash?: () => void;
 }) {
   const ended = e.state === 'closed' || e.state === 'purged';

@@ -20,6 +20,26 @@ export function expireAtFor(event: EventDoc): Timestamp {
   return Timestamp.fromMillis(event.closesAt.toMillis() + TTL_AFTER_CLOSE_HOURS * 3600_000);
 }
 
+/** expireAt を持つ、イベント配下のサブコレクション（firestore.indexes.json の TTL と同じ） */
+const TTL_COLLECTIONS = ['visitors', 'staff', 'tickets', 'auditLog'] as const;
+
+/**
+ * 閉場時刻が変わったとき、すでにある来場者・スタッフ・整理券・記録の期限（expireAt）を、新しい閉場時刻から付け直す。
+ * 付け直さないと、閉場時刻を延ばした（開場中の延長・再開を含む）あと、古い期限で開催中に消えてしまう。
+ * 400件ずつのバッチ。トランザクションの外で、閉場時刻の変更が済んだあとに呼ぶ
+ */
+export async function refreshExpireAt(db: Firestore, eid: string, event: EventDoc): Promise<void> {
+  const expireAt = expireAtFor(event);
+  for (const c of TTL_COLLECTIONS) {
+    const docs = (await db.collection(`events/${eid}/${c}`).select().get()).docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = db.batch();
+      for (const d of docs.slice(i, i + 400)) batch.update(d.ref, { expireAt });
+      await batch.commit();
+    }
+  }
+}
+
 export async function getOrFail<T>(tx: Transaction, ref: DocumentReference): Promise<T> {
   const snap = await tx.get(ref);
   if (!snap.exists) fail('not-found', 'notFound');

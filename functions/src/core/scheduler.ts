@@ -19,12 +19,12 @@ import {
 import { writeBoardSlot } from './board.js';
 import { expireAtFor, runTx } from './common.js';
 import type { Deps } from './context.js';
-import { closeEvent, expireRemaining, openEvent } from './lifecycle.js';
+import { PURGE_AFTER_CLOSE_MS, closeEvent, expireRemaining, openEvent } from './lifecycle.js';
 import { buildStats } from './stats.js';
 import { assertTransition } from './transitions.js';
 
-/** 閉場からこの時間が過ぎたら削除する */
-export const PURGE_AFTER_CLOSE_MS = 60 * 60_000;
+/** 閉場からこの時間が過ぎたら削除する（lifecycle.ts。この時間までなら再開できる） */
+export { PURGE_AFTER_CLOSE_MS };
 /** 開場のこの時間前から常駐（minInstances=1）にする */
 export const WARMUP_BEFORE_OPEN_MS = 30 * 60_000;
 /** 常駐設定に変化がなくても Cloud Run の実状態を再確認する間隔 */

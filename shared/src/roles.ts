@@ -91,6 +91,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   updateSlotSettings: 'event.toggle',
   openEvent: 'event.operate',
   closeEvent: 'event.operate',
+  reopenEvent: 'event.operate',
   forceRelease: 'event.operate',
   queueAction: 'queue.operate',
   createEvent: 'event.manage',

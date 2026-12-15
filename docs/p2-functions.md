@@ -95,9 +95,10 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | op | 内容 |
 | --- | --- |
 | `recordLogin`（A-01） | ログインを auditLog に記録 |
-| `createEvent` / `updateEvent`（A-02） | 作成時にコード2つ・教員相談の枠と列・board を一緒に作る。閉場後は変更不可。開催の長さや閉場が過去かどうかは検証しない（2026-11-27 に外した。閉場が過去なら次の定期処理ですぐ閉場・削除される。開場より後であればよい）（以前は年の入力違いで意図せず開場するのを防ぐ）。開場中に開場時刻を未来へ変えると、入場・整理券がなければ開場前に戻す（あれば `eventStarted`） |
+| `createEvent` / `updateEvent`（A-02） | 作成時にコード2つ・教員相談の枠と列・board を一緒に作る。閉場後（削除前）も変更でき、状態は変わらない（開き直すのは `reopenEvent` だけ）。削除済み（purged）は名前（`title`）だけ（他は `eventPurged`）。閉場時刻を変えたら、来場者・スタッフ・整理券・記録の `expireAt` も新しい閉場＋2時間に付け直す（付け直さないと、延ばした分だけ開催中に TTL で消える）。開催の長さや閉場が過去かどうかは検証しない（2026-11-27 に外した。閉場が過去なら次の定期処理ですぐ閉場・削除される。開場より後であればよい）（以前は年の入力違いで意図せず開場するのを防ぐ）。開場中に開場時刻を未来へ変えると、入場・整理券がなければ開場前に戻す（あれば `eventStarted`） |
 | `viewCodes` / `reissueCode`（A-03） | どちらも auditLog に残す。再発行しても、入場済み・ログイン済みの端末はそのまま使える |
 | `importSlots` / `upsertSlot` / `updateFacultyProfile` / `deleteSlot`（A-04） | 下の「枠の登録」 |
+| `reopenEvent`（`event.operate`） | 下の「閉場後の再開」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
 | `queueAction`（`queue.operate`） | 管理者が PC から列（学生枠・PC で運用する教員ブース）を操作する。下の「管理者の列操作」 |
 | `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
@@ -111,6 +112,14 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 - URL・SNS の ID は全角を半角にしてから判定する（`https:`、`www.`、`xxx.com` などのドメイン、`@xxx`、「インスタ:」「LINE ID」など）
 - プロフィール画像の機能は 2026-11-27 に廃止した（`uploadAvatar`・Storage への保存はない。アバターはニックネームの頭文字）
 - 削除は、並んでいる方・担当がいない枠だけ
+
+**閉場後の再開と設定（2026-12-15）**:
+
+- `reopenEvent { eid, closesAt }`: `closed` で、閉場（`closedAt`）から1時間（`PURGE_AFTER_CLOSE_MS`）以内の回だけ `open` に戻す。削除済みは `eventPurged`、閉場後でなければ `invalidState`、閉場から1時間後は `reopenExpired`。新しい閉場時刻はいまと開場時刻より後（そうでなければ `invalidInput`）
+- 戻すとき `closedAt`・`trashed` を消す（`closedAt` を残すと定期処理が古い閉場の1時間後に削除する）。board を作り直し、`expireAt` を付け直し、auditLog に `event.reopen` を残す
+- 閉場で無効にした整理券・消した問診メモは戻らない。担当（スタッフの席）は閉場で外していないのでそのまま使える。来場者は新しく整理券を取る
+- 閉場後（削除前）は、イベント設定・学生の枠・教員の紹介・コードを変更できる。削除済みは名前の変更、フォルダ、ごみ箱だけ（学生の枠・コードなどは `eventPurged`）
+- `setEventTrashed` は閉場後（`closed` / `purged`）の回に使える。`emptyTrash` が消すのは、削除済みでごみ箱にあるものだけ（閉場後1時間以内のものは削除が済むまで残る）
 
 **当日の操作（A-05）**:
 

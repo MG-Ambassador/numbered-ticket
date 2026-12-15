@@ -352,6 +352,7 @@ export const AUDIT_ACTIONS = [
   'event.resume',
   'event.open',
   'event.close',
+  'event.reopen',
   'event.create',
   'event.update',
   'slot.update',
