@@ -227,6 +227,30 @@ describe('閉場時刻の変更と TTL（expireAt）', () => {
     expect(await expireOf(paths.visitor('e1', 'v1'))).toBe(before);
   });
 
+  it('件数が多くても（400件ずつのバッチをまたぐ数千件）、すべての期限を付け直し、実用的な時間で終わる', async () => {
+    await openEventWithData();
+    const old = new Date(CLOSES.getTime() + 2 * 3600_000);
+    const N_TICKETS = 2500;
+    const N_VISITORS = 1200;
+    const writer = db.bulkWriter();
+    for (let i = 0; i < N_TICKETS; i++) {
+      writer.set(db.doc(paths.ticket('e1', `bulk-t${i}`)), { state: 'completed', number: 1000 + i, expireAt: old });
+    }
+    for (let i = 0; i < N_VISITORS; i++) {
+      writer.set(db.doc(paths.visitor('e1', `bulk-v${i}`)), { expireAt: old });
+    }
+    await writer.close();
+    const newClose = new Date(CLOSES.getTime() + 6 * 3600_000);
+    const t0 = Date.now();
+    await call({ op: 'updateEvent', eid: 'e1', settings: { ...SETTINGS, closesAt: newClose.toISOString() } });
+    const ms = Date.now() - t0;
+    const expected = newClose.getTime() + 2 * 3600_000;
+    const stale = async (coll: string) => (await db.collection(coll).where('expireAt', '<', new Date(expected)).count().get()).data().count;
+    expect(await stale(`events/e1/tickets`)).toBe(0);
+    expect(await stale(`events/e1/visitors`)).toBe(0);
+    expect(ms).toBeLessThan(60_000);
+  }, 120_000);
+
   it('再開でも期限を付け直す（延長が2時間を超えても、開催中に消えない）', async () => {
     const { ticketId } = await openEventWithData();
     await closeByTick();
