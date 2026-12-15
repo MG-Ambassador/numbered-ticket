@@ -19,9 +19,12 @@ import {
 } from '@nt/shared';
 import { clients } from '../firebase';
 import { call, errorMessage, toApiError } from '../lib/api';
+import { loadShirokaneFont } from '../lib/fonts';
 import { useAuthState, useDoc, useNow, useQuery } from '../lib/hooks';
 import { Header, Loading, Notice } from '../ui';
 import { Queue } from './Queue';
+
+loadShirokaneFont();
 
 const c = clients('staff');
 export type StaffClients = typeof c;

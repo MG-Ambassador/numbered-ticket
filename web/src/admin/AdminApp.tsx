@@ -1,11 +1,12 @@
 // 管理者の画面（A-01 運営ID＋パスワードのログイン・初回のパスワード変更）。ログイン後は Console.tsx
 // 明学の質問箱と同じ方式: 運営ID＋パスワード → 関数がカスタムトークンを返し、Firebase にログインする。
 // 仮パスワードのままの間は、パスワード変更の画面だけを出す。ログインは8時間（延長なし）・タブを閉じると消える
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { signInWithCustomToken, signOut } from 'firebase/auth';
 import { FUNCTION_NAMES, passwordValid, PASSWORD_MIN_LENGTH, type AdminRequest, type OperatorIdentity, type OperatorLoginRequest, type OperatorLoginResponse } from '@nt/shared';
 import { clients } from '../firebase';
 import { ApiError, call, errorMessage } from '../lib/api';
+import { loadShirokaneFont } from '../lib/fonts';
 import { useAuthState } from '../lib/hooks';
 import { Loading, Logo, Notice } from '../ui';
 import './admin.css';
@@ -14,6 +15,8 @@ import { RELOGIN_KEY } from './OperatorManager';
 import LoginGate, { type LoginCredentials, type LoginResult } from '../login-gate/LoginGate';
 import '../login-gate/login-gate.css';
 import { fetchIdentity, productionSession } from './session';
+
+loadShirokaneFont();
 
 const c = clients('admin');
 /** A-01: 30分無操作でログアウト */
@@ -25,14 +28,26 @@ export function AdminApp() {
   const isAdmin = auth.claims.admin === true;
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // operatorLogin 直後の 1 回だけ identity を引き継ぐ（再読み込み時などは me を取り直す）
+  const justLoggedInRef = useRef<OperatorIdentity | null>(null);
 
   useIdleLogout(!!user);
 
   // ログインしたら、自分の情報（ロール・仮パスワードのままか）を取る。ログイン状態が変わるたびに取り直す
   useEffect(() => {
-    setIdentity(null);
     setProblem(null);
-    if (!user || !isAdmin) return;
+    if (!user || !isAdmin) {
+      justLoggedInRef.current = null;
+      setIdentity(null);
+      return;
+    }
+    const fresh = justLoggedInRef.current;
+    justLoggedInRef.current = null;
+    if (fresh && fresh.loginId === auth.claims.opId) {
+      setIdentity(fresh);
+      return;
+    }
+    setIdentity(null);
     let alive = true;
     fetchIdentity().then(
       (me) => alive && setIdentity(me),
@@ -51,7 +66,7 @@ export function AdminApp() {
   const session = useMemo(() => (user && isAdmin && identity && !identity.mustChange ? productionSession(user, identity, setIdentity) : null), [user, isAdmin, identity]);
 
   if (!auth.ready) return <Loading />;
-  if (!user) return <Login />;
+  if (!user) return <Login onLoggedIn={(me) => { justLoggedInRef.current = me; }} />;
   if (!isAdmin) {
     // 管理者以外のログイン（ありえないが、残っていたら外す）
     return (
@@ -123,7 +138,7 @@ function useIdleLogout(active: boolean) {
 
 // ---- ログイン（運営ID・パスワード） ------------------------------------------------
 
-function Login() {
+function Login({ onLoggedIn }: { onLoggedIn: (identity: OperatorIdentity | null) => void }) {
   // 見た目と文言は mga_dev 共通ログイン「白金の窓」（shared/login-gate）。ここではサーバーの結果を渡すだけ
   // 自分の ID を変えた直後なら、新しい ID を入れておき、案内を出す
   const [renamed] = useState(() => {
@@ -135,7 +150,14 @@ function Login() {
   async function submit({ loginId, password }: LoginCredentials): Promise<LoginResult> {
     try {
       const res = await call<OperatorLoginRequest, OperatorLoginResponse>(c.functions, FUNCTION_NAMES.operatorLogin, { loginId: loginId.trim(), password });
-      await signInWithCustomToken(c.auth, res.token);
+      // signInWithCustomToken の最中に onIdTokenChanged が走るため、先に引き継ぎ用の identity を渡す
+      onLoggedIn(res.identity);
+      try {
+        await signInWithCustomToken(c.auth, res.token);
+      } catch (e) {
+        onLoggedIn(null);
+        throw e;
+      }
       return { ok: true };
     } catch (err) {
       const e2 = err instanceof ApiError ? err : null;
