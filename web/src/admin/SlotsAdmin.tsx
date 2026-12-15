@@ -318,7 +318,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
   return (
     <Card title="CSV でまとめて取り込む">
       <p className="small p">
-        1行目は <code>{CSV_HEADER}</code>。<code>id</code> が空の行は新しい枠、ID があれば既存の枠を直します（担当・上限・停止はそのまま）。タグは空白・読点・セミコロンで区切ります。1回 50 行まで。
+        1行目は <code>{CSV_HEADER}</code>。<code>id</code> が空の行は新しい枠、ID があれば既存の枠を直します（担当・上限・停止はそのまま）。タグは空白・読点・セミコロンで区切ります。1回 50 行まで。エラーの行番号は、見出しの次の行を1行目と数えます。
       </p>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <label className="btn2" style={{ cursor: 'pointer' }}>

@@ -91,6 +91,7 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
   updateSlotSettings: 'event.toggle',
   openEvent: 'event.operate',
   closeEvent: 'event.operate',
+  reopenEvent: 'event.operate',
   forceRelease: 'event.operate',
   queueAction: 'queue.operate',
   createEvent: 'event.manage',
@@ -114,10 +115,21 @@ export const ADMIN_OP_PERMISSIONS: Record<AdminOp, Permission | null> = {
 /** ログインの有効期間（質問箱と同じ8時間・延長なし）。ルール（firestore.rules）の 28800 と同じ値 */
 export const OPERATOR_SESSION_SECONDS = 8 * 60 * 60;
 
-/** 運営ID: 半角英数字・ハイフン・アンダーバーの3〜40文字。小文字に正規化する。不正なら null */
-export function normalizeLoginId(value: unknown): string | null {
-  return typeof value === 'string' && /^[a-zA-Z0-9_-]{3,40}$/.test(value) ? value.toLowerCase() : null;
+/** Firestore が予約している ID（`__名前__`）。ドキュメント ID に使うと書き込みで失敗する */
+export function isReservedDocId(id: string): boolean {
+  return /^__.*__$/.test(id);
 }
+
+/** 運営ID: 半角英数字・ハイフン・アンダーバーの3〜40文字（`__x__` の形は不可）。小文字に正規化する。不正なら null */
+export function normalizeLoginId(value: unknown): string | null {
+  return typeof value === 'string' && /^[a-zA-Z0-9_-]{3,40}$/.test(value) && !isReservedDocId(value) ? value.toLowerCase() : null;
+}
+
+/**
+ * 枠の ID: 英数字・_・- の1〜64文字。ただし Firestore の予約 ID（`__x__`）と、オブジェクトの既存のプロパティ名
+ * （constructor・toString など。`slotCodes[id]` が最初から値を持って見え、スタッフコードが作られなくなる）は使えない
+ */
+export const SLOT_ID_PATTERN = /^(?!__.*__$)(?!(?:constructor|prototype|toString|valueOf|hasOwnProperty|isPrototypeOf|propertyIsEnumerable|toLocaleString)$)[A-Za-z0-9_-]{1,64}$/;
 
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;

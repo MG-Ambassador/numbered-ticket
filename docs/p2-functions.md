@@ -30,7 +30,7 @@
 
 ### 3. 入場コードの照合先
 
-QR とコードにはイベント ID を入れないので、開場前・開場中（`scheduled` / `open`）のイベントのうち開場時刻が最も早いものを照合先にする。開場前でも入場（クレームの付与）はできるが、一覧はルールで開場まで読めない。
+QR とコードにはイベント ID を入れないので、開場前・開場中（`scheduled` / `open`）のイベントを**すべて**照合先にする（ブース型と教員相談型を同じ日に並べる場合など）。全件を読んで照合してから結果を決め、一致したイベントに入場・ログインさせる（同じコードが複数あれば開場の早いほうが優先）。失敗の試行制限だけは、開場時刻が最も早いイベント（アンカー）の `rateLimits` に積む。管理画面で作るコードは、受付中のほかのイベントのコードとも重ならない（先頭4桁も避ける）。開場前でも入場（クレームの付与）はできるが、一覧はルールで開場まで読めない。
 
 ### 4. 試行制限は失敗だけを数える
 
@@ -95,9 +95,10 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | op | 内容 |
 | --- | --- |
 | `recordLogin`（A-01） | ログインを auditLog に記録 |
-| `createEvent` / `updateEvent`（A-02） | 作成時にコード2つ・教員相談の枠と列・board を一緒に作る。閉場後は変更不可。開催の長さや閉場が過去かどうかは検証しない（2026-11-27 に外した。閉場が過去なら次の定期処理ですぐ閉場・削除される。開場より後であればよい）（以前は年の入力違いで意図せず開場するのを防ぐ）。開場中に開場時刻を未来へ変えると、入場・整理券がなければ開場前に戻す（あれば `eventStarted`） |
+| `createEvent` / `updateEvent`（A-02） | 作成時にコード2つ・教員相談の枠と列・board を一緒に作る。閉場後（削除前）も変更でき、状態は変わらない（開き直すのは `reopenEvent` だけ）。削除済み（purged）は名前（`title`）だけ（他は `eventPurged`）。閉場時刻を変えたら、来場者・スタッフ・整理券・記録の `expireAt` も新しい閉場＋2時間に付け直す（付け直さないと、延ばした分だけ開催中に TTL で消える）。開催の長さや閉場が過去かどうかは検証しない（2026-11-27 に外した。閉場が過去なら次の定期処理ですぐ閉場・削除される。開場より後であればよい）（以前は年の入力違いで意図せず開場するのを防ぐ）。開場中に開場時刻を未来へ変えると、入場・整理券がなければ開場前に戻す（あれば `eventStarted`） |
 | `viewCodes` / `reissueCode`（A-03） | どちらも auditLog に残す。再発行しても、入場済み・ログイン済みの端末はそのまま使える |
 | `importSlots` / `upsertSlot` / `updateFacultyProfile` / `deleteSlot`（A-04） | 下の「枠の登録」 |
+| `reopenEvent`（`event.operate`） | 下の「閉場後の再開」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
 | `queueAction`（`queue.operate`） | 管理者が PC から列（学生枠・PC で運用する教員ブース）を操作する。下の「管理者の列操作」 |
 | `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
@@ -111,6 +112,14 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 - URL・SNS の ID は全角を半角にしてから判定する（`https:`、`www.`、`xxx.com` などのドメイン、`@xxx`、「インスタ:」「LINE ID」など）
 - プロフィール画像の機能は 2026-11-27 に廃止した（`uploadAvatar`・Storage への保存はない。アバターはニックネームの頭文字）
 - 削除は、並んでいる方・担当がいない枠だけ
+
+**閉場後の再開と設定（2026-12-15）**:
+
+- `reopenEvent { eid, closesAt }`: `closed` で、閉場（`closedAt`）から1時間（`PURGE_AFTER_CLOSE_MS`）以内の回だけ `open` に戻す。削除済みは `eventPurged`、閉場後でなければ `invalidState`、閉場から1時間後は `reopenExpired`。新しい閉場時刻はいまと開場時刻より後（そうでなければ `invalidInput`）
+- 戻すとき `closedAt`・`trashed` を消す（`closedAt` を残すと定期処理が古い閉場の1時間後に削除する）。board を作り直し、`expireAt` を付け直し、auditLog に `event.reopen` を残す
+- 閉場で無効にした整理券・消した問診メモは戻らない。担当（スタッフの席）は閉場で外していないのでそのまま使える。来場者は新しく整理券を取る
+- 閉場後（削除前）は、イベント設定・学生の枠・教員の紹介・コードを変更できる。削除済みは名前の変更、フォルダ、ごみ箱だけ（学生の枠・コードなどは `eventPurged`）
+- `setEventTrashed` は閉場後（`closed` / `purged`）の回に使える。`emptyTrash` が消すのは、削除済みでごみ箱にあるものだけ（閉場後1時間以内のものは削除が済むまで残る）
 
 **当日の操作（A-05）**:
 
@@ -128,9 +137,10 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 
 **運営アカウント**（2026-11-27 から。明学の質問箱 `meigaku-question-box` の運営ID＋パスワード方式と同じ体系）:
 
-- `operators/{運営ID}` に `{ displayName, role, passwordHash, active, mustChange, version }`。パスワードは scrypt（N=16384, r=8, p=5, ユーザーごとの salt）のハッシュだけを保存し、15〜128文字。運営IDは半角英数字・`-`・`_` の3〜40文字（小文字に正規化）
+- `operators/{運営ID}` に `{ displayName, role, passwordHash, active, mustChange, version }`。パスワードは scrypt（N=16384, r=8, p=5, ユーザーごとの salt）のハッシュだけを保存し、15〜128文字。運営IDは半角英数字・`-`・`_` の3〜40文字（小文字に正規化。Firestore の予約 ID の形 `__x__` は不可）
 - ログイン `operatorLogin`（未ログインで呼べる）: 運営ID＋パスワードを照合して Firebase のカスタムトークン（クレーム `admin`・`opId`・`opv`）を返し、画面は `signInWithCustomToken` で入る。未登録 ID・停止中・誤りはどれも同じ `invalidCredentials`（未登録 ID でも同じ計算をする）。試行は成否にかかわらず数え、IP ごとに10分30回・運営IDごとに15分10回まで
 - 有効期間は8時間・延長なし（ID トークンの `auth_time` で判定。ルールも同じ）。管理画面のログインはタブを閉じると消える（`browserSessionPersistence`）
+- 停止・再発行・ロール変更・ID 変更で無効になったログインは、画面を開いたままでも1分以内にログイン画面へ戻る（`AdminApp` が1分ごと・タブに戻ったときに `me` を呼ぶ。操作の callable は毎回確かめる）。アカウントを変更する操作（作成・再発行・停止・再開・ロール変更・他人の ID/名前の変更）は、トランザクションの中で操作者本人のログイン（`active`・`version`）を読み直す。システム管理者2人が同時に互いを停止しても、片方は `sessionExpired` になり、有効な管理者が0人にならない
 - `version` を進める操作（パスワード変更・再発行・停止・再開・ロール変更）で、そのアカウントの全ログインが次の操作から無効になる（callable は毎回 `operators` を読んで照合、ルールは `get()`）
 - 仮パスワードのまま（`mustChange`）は `me` と `changePassword` しか呼べない
 - ロール5種（開発者・責任者・教員・アンバサダー・スタッフ）と、op ごとの必要な権限は `shared/src/roles.ts`（`ADMIN_OP_PERMISSIONS`）。画面は表示を絞るだけで、判定は関数
@@ -178,7 +188,7 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 | 閉場時刻 | `closeEvent`（管理者の閉場と同じ）。auditLog の actor は `system` |
 | 開場中は毎回 | スキップの復帰期限切れ（`expireSkipped`） |
 | 閉場後は毎回 | 有効な整理券が残っていれば後片付けの続き（1件だけ読んで確かめる） |
-| 閉場＋1時間 | 削除（`purgeEvent`） |
+| 閉場＋1時間 | 削除（`purgeEvent`）。「閉場」は実際に閉場した時刻（`closedAt`）で、管理画面から予定より早く閉場したときもその1時間後。`closedAt` が無い既存のイベントは `closesAt` から数える |
 
 **スキップの復帰期限**: `tickets (state, returnDeadline)` の索引で `returnDeadline < 今` のスキップ中を探し、1件ずつトランザクションで expired にする（列の skipped・board・入場記録の有効な整理券からも外す）。復帰は `今 <= 期限`、無効化は `今 > 期限` なので、期限ちょうどは復帰できる側。期限の直後に復帰と定期処理が同時に走っても、どちらか一方だけが通ることをテストで確かめた。定期処理は1分ごとなので、期限から無効化まで最大1分ほど遅れる（その間の復帰は関数側で拒否する）。
 
@@ -194,3 +204,7 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 - `issueTicket`・`callNext` の `minInstances: 1`（開催日のみ）、App Check の強制は P4 で設定する
 - 本番へのデプロイ: 関数・索引・TTL をまとめて行う。索引・TTL は 7.4-5 の TTL 計測（`verifyTtl`）が終わってから。初回のデプロイで Cloud Scheduler の API の有効化を求められる（ジョブは月3件まで無料。`scheduledTick` の1件だけ）→ 2026-11-24 に P3 時点のコードでデプロイし、2026-11-26 に main（PR #4・#5 を含む）に追いついた（[p4-integration.md](p4-integration.md)）
 - E2E では Functions Emulator が `RATE_LIMIT_SECRET` を demo プロジェクトの Secret Manager に取りに行き、403 のログが出る。値は Emulator 用の既定値に切り替わるので、テストには影響しない
+
+**枠の ID・ダッシュボード（複数の受付中イベント）**:
+- 枠の ID は英数字・`_`・`-` の1〜64文字（`SLOT_ID_PATTERN`）。Firestore の予約 ID（`__x__`）と、オブジェクトの既存のプロパティ名（`constructor`・`toString` など。`slotCodes[id]` が最初から値を持って見え、スタッフコードが作られなくなる）は使えない
+- `dashboard` のコードの失敗数は、受付中のイベントのあいだでは開場が最も早いイベントの `rateLimits` にまとめて置かれた会場全体の値を、受付中のどのイベントでも同じに出す（受付中でないイベントは自分の記録）

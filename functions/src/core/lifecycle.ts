@@ -1,8 +1,8 @@
 // 開場・閉場（A-05・3.4）。定期処理（P2-4）もここを呼ぶ。
-import { Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { ACTIVE_TICKET_STATES, paths, type EventDoc, type QueueDoc } from '@nt/shared';
+import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { ACTIVE_TICKET_STATES, PURGE_AFTER_CLOSE_MS, paths, type EventDoc, type QueueDoc } from '@nt/shared';
 import { rebuildBoard } from './board.js';
-import { getOrFail, runTx } from './common.js';
+import { getOrFail, refreshExpireAt, runTx } from './common.js';
 import { fail } from './errors.js';
 
 /** scheduled → open。すでに open なら何もしない（false を返す） */
@@ -19,6 +19,35 @@ export async function openEvent(db: Firestore, eid: string, now: Date): Promise<
   });
 }
 
+export { PURGE_AFTER_CLOSE_MS };
+
+/**
+ * closed → open（もう一度開場する）。閉場から1時間以内（削除前）の回だけ。新しい閉場時刻は、いまと開場時刻より後。
+ * 閉場で無効にした整理券・消した問診メモは戻らない。担当（スタッフの席）は閉場で外していないのでそのまま使える。
+ * closedAt を消す（残すと、定期処理が古い閉場から1時間後に削除してしまう）。ごみ箱に入れていたらアーカイブに戻す。
+ * 閉場時刻が延びるので、来場者・スタッフ・整理券・記録の期限（expireAt）も付け直す
+ */
+export async function reopenEvent(db: Firestore, eid: string, closesAt: Timestamp, now: Date): Promise<EventDoc> {
+  const ref = db.doc(paths.event(eid));
+  const next = await runTx(db, async (tx) => {
+    const event = await getOrFail<EventDoc>(tx, ref);
+    if (event.state === 'purged') fail('failed-precondition', 'eventPurged');
+    if (event.state !== 'closed') fail('failed-precondition', 'invalidState');
+    const purgeAt = (event.closedAt?.toMillis() ?? event.closesAt.toMillis()) + PURGE_AFTER_CLOSE_MS;
+    if (now.getTime() >= purgeAt) fail('failed-precondition', 'reopenExpired');
+    if (closesAt.toMillis() <= now.getTime() || closesAt.toMillis() <= event.opensAt.toMillis()) fail('invalid-argument', 'invalidInput');
+    const ts = Timestamp.fromDate(now);
+    const reopened: EventDoc = { ...event, state: 'open', closesAt, updatedAt: ts };
+    delete reopened.closedAt;
+    delete reopened.trashed;
+    await rebuildBoard(tx, db, eid, reopened, now);
+    tx.update(ref, { state: 'open', closesAt, closedAt: FieldValue.delete(), trashed: FieldValue.delete(), updatedAt: ts });
+    return reopened;
+  });
+  await refreshExpireAt(db, eid, next);
+  return next;
+}
+
 const BATCH = 400;
 
 /**
@@ -33,7 +62,9 @@ export async function closeEvent(db: Firestore, eid: string, now: Date): Promise
   const changed = await runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, ref);
     if (event.state === 'closed' || event.state === 'purged') return false;
-    tx.update(ref, { state: 'closed', updatedAt: Timestamp.fromDate(now) });
+    const ts = Timestamp.fromDate(now);
+    // closedAt: 閉場の1時間後の削除は、予定の閉場時刻ではなく実際に閉場した時刻から数える（早めに閉場したときも）
+    tx.update(ref, { state: 'closed', closedAt: ts, updatedAt: ts });
     return true;
   });
   await expireRemaining(db, eid, now);

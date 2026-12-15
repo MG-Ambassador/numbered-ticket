@@ -214,7 +214,7 @@ describe('A-02 イベント設定・A-03 コード', () => {
     await expectReason(call({ op: 'createEvent', settings: { ...SETTINGS, themes: ['詳しくは example.com'] } }), 'containsContact');
   });
 
-  it('相談時間を変えると board の目安時間の材料も変わる。閉場後は変えられない', async () => {
+  it('相談時間を変えると board の目安時間の材料も変わる。閉場後（削除前）も変えられ、削除後は名前だけ', async () => {
     const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE });
     await call({ op: 'updateEvent', eid, settings: { consultMinutes: 15 } });
     expect((await read<EventDoc>(paths.event(eid))).consultMinutes).toBe(15);
@@ -222,7 +222,12 @@ describe('A-02 イベント設定・A-03 コード', () => {
     expect((await logs(eid)).find((l) => l.action === 'event.update')?.detail).toEqual({ fields: 'consultMinutes' });
 
     await db.doc(paths.event(eid)).update({ state: 'closed' });
-    await expectReason(call({ op: 'updateEvent', eid, settings: { consultMinutes: 10 } }), 'invalidState');
+    await call({ op: 'updateEvent', eid, settings: { consultMinutes: 10 } });
+    expect((await read<EventDoc>(paths.event(eid))).consultMinutes).toBe(10);
+    expect((await read<EventDoc>(paths.event(eid))).state).toBe('closed');
+
+    await db.doc(paths.event(eid)).update({ state: 'purged' });
+    await expectReason(call({ op: 'updateEvent', eid, settings: { consultMinutes: 20 } }), 'eventPurged');
   });
 
   it('開場中に開場時刻を未来へ変えると開場前に戻る。入場した方がいれば断る', async () => {
@@ -401,10 +406,10 @@ describe('A-04 枠の登録', () => {
   });
 
   it('URL・SNS の ID の判定', () => {
-    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x']) {
+    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x', 'ライン ID', 'ig: taro', 'LINE：abc']) {
       expect(containsContact(t), t).toBe(true);
     }
-    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA']) {
+    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA', 'Deadline: 5/1', 'Online: 参加できます', 'Timeline：2年間']) {
       expect(containsContact(t), t).toBe(false);
     }
   });
@@ -522,9 +527,14 @@ describe('アーカイブとごみ箱', () => {
     expect((await db.doc(paths.event('kept')).get()).exists).toBe(true);
   });
 
-  it('ごみ箱に入れられるのは削除済み（purged）だけ。戻すとアーカイブに戻る', async () => {
+  it('ごみ箱に入れられるのは閉場後（closed / purged）だけ。戻すとアーカイブに戻る', async () => {
+    await seedEvent({ eid: 'live', state: 'open' });
+    await expectReason(call({ op: 'setEventTrashed', eid: 'live', trashed: true }), 'invalidState');
+    await seedEvent({ eid: 'soon', state: 'scheduled' });
+    await expectReason(call({ op: 'setEventTrashed', eid: 'soon', trashed: true }), 'invalidState');
     await seedEvent({ eid: 'done', state: 'closed' });
-    await expectReason(call({ op: 'setEventTrashed', eid: 'done', trashed: true }), 'invalidState');
+    await call({ op: 'setEventTrashed', eid: 'done', trashed: true });
+    expect((await read<EventDoc>(paths.event('done'))).trashed).toBe(true);
     await seedEvent({ eid: 'old', state: 'purged' });
     await call({ op: 'setEventTrashed', eid: 'old', trashed: true });
     expect((await read<EventDoc>(paths.event('old'))).trashed).toBe(true);

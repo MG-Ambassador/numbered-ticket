@@ -24,16 +24,21 @@ export function aheadOf(slot: Pick<BoardSlot, 'waitingNumbers'>, number: number)
   return i < 0 ? null : i;
 }
 
+/** 数字だけを取り出す。全角数字（０-９）も半角にそろえる */
+export function digitsOnly(value: string): string {
+  return value.normalize('NFKC').replace(/\D/g, '');
+}
+
 /** 入場コード `038-4712`、スタッフコード `0384-7125`（設計書 4章 使いやすさ） */
 export function formatCode(digits: string): string {
-  const d = digits.replace(/\D/g, '');
+  const d = digitsOnly(digits);
   if (d.length <= 7) return d.length > 3 ? `${d.slice(0, 3)}-${d.slice(3)}` : d;
   return `${d.slice(0, 4)}-${d.slice(4, 8)}`;
 }
 
 /** スタッフコードの入力中の区切り（8桁を 4-4 で） */
 export function formatStaffCode(digits: string): string {
-  const d = digits.replace(/\D/g, '').slice(0, 8);
+  const d = digitsOnly(digits).slice(0, 8);
   return d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d;
 }
 

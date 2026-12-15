@@ -9,6 +9,9 @@ export * from './roles.js';
 
 export const REGION = 'asia-northeast1';
 
+/** 閉場からこの時間が過ぎたら削除する（scheduler）。この時間までなら再開できる */
+export const PURGE_AFTER_CLOSE_MS = 60 * 60_000;
+
 /** 設計書 3.3 A-02 / 3.2 S-08 の既定値 */
 export const DEFAULTS = {
   consultMinutes: 10,
