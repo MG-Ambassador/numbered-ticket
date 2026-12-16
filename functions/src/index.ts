@@ -19,12 +19,12 @@ import * as visitor from './core/visitor.js';
 
 initializeApp();
 // CPU の割り当て。Cloud Run のリージョン CPU クォータ（20 vCPU）に収めつつ、画面の操作を待たせないように3段に分ける。
-// - hot（発券・呼出）: 1 vCPU・concurrency 80。開催日は常駐（minInstances）
-// - fast（入場・ログイン・匿名登録・生存確認・管理画面）: 1 vCPU・concurrency 80。
+// - hot（発券・呼出・入場・スタッフログイン・管理者ログイン・管理 API の6関数）: 1 vCPU・concurrency 80。開催日は常駐（HOT_SERVICES）
+// - fast（上記6関数＋生存確認・新規登録制限の2関数＝計8関数）: 1 vCPU・concurrency 80。
 //   0.25 vCPU・concurrency 1 では、コールドスタート（モジュールの読み込み・Firestore への接続）と scrypt が約4倍遅くなり、
 //   同時に2件来るだけで別インスタンスのコールドスタートが起きて、1回の操作に数秒かかっていた
-// - それ以外: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
-// 1台ずつ動いたときの合計は 1×8 + 0.5×12 = 14 vCPU で、全関数の一括デプロイでもクォータに収まる。
+// - それ以外（12関数）: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
+// 1台ずつ動いたときの合計は 1×8 + 0.5×12 = 14 vCPU で、全関数の一括デプロイでもクォータ（20 vCPU）に収まる。
 setGlobalOptions({ region: REGION, maxInstances: 10, cpu: 0.5, concurrency: 1 });
 const FAST = { cpu: 1, concurrency: 80 } as const;
 
@@ -82,8 +82,9 @@ function callerOf(req: CallableRequest): Caller | null {
 type Handler<Req, Res> = (deps: Deps, caller: Caller | null, req: Req) => Promise<Res>;
 
 /**
- * hot: 発券・呼出のほか、起動時に直列で通る入場（enterEvent）・スタッフのログイン（staffLogin）も常駐させる。
- * 入場・ログインは一斉に来ても 1台で 80 件さばけるので、台数の上限は小さくてよい
+ * hot: 発券・呼出・入場・スタッフログイン（HOT_SERVICES と合わせて常駐対象）。
+ * ※ operatorLogin / adminApi も gcpOps.ts の HOT_SERVICES により開催日はサービス単位で常駐する。
+ * 一斉に来ても 1台で 80 件さばけるので、台数の上限は小さくてよい
  */
 function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean; hot?: boolean; fast?: boolean; maxInstances?: number } = {}) {
   return onCall<Req, Promise<Res>>(
