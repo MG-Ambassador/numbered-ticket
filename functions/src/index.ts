@@ -2,7 +2,7 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { defineBoolean, defineInt, defineSecret } from 'firebase-functions/params';
+import { defineInt, defineSecret } from 'firebase-functions/params';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { beforeUserCreated } from 'firebase-functions/v2/identity';
@@ -18,13 +18,15 @@ import * as staff from './core/staff.js';
 import * as visitor from './core/visitor.js';
 
 initializeApp();
-// CPU の割り当て。Cloud Run のリージョン CPU クォータ（20 vCPU）に収めつつ、画面の操作を待たせないように3段に分ける。
-// - hot（発券・呼出・入場・スタッフログイン・管理者ログイン・管理 API の6関数）: 1 vCPU・concurrency 80。開催日は常駐（HOT_SERVICES）
-// - fast（上記6関数＋生存確認・新規登録制限の2関数＝計8関数）: 1 vCPU・concurrency 80。
+// CPU の割り当て。Cloud Run のリージョン CPU クォータ（20 vCPU）に収めつつ、画面の操作を待たせないように2段に分ける。
+// - FAST（1 vCPU・concurrency 80）の10関数:
+//   入場・発券・スタッフログイン・呼出・相談開始・相談完了・生存確認・管理者ログイン・管理 API・新規登録制限。
+//   このうち入場・発券・スタッフログイン・呼出・管理者ログイン・管理 API は、開催日に常駐する（gcpOps.ts の HOT_SERVICES）
 //   0.25 vCPU・concurrency 1 では、コールドスタート（モジュールの読み込み・Firestore への接続）と scrypt が約4倍遅くなり、
-//   同時に2件来るだけで別インスタンスのコールドスタートが起きて、1回の操作に数秒かかっていた
-// - それ以外（12関数）: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
-// 1台ずつ動いたときの合計は 1×8 + 0.5×12 = 14 vCPU で、全関数の一括デプロイでもクォータ（20 vCPU）に収まる。
+//   同時に2件来るだけで別インスタンスのコールドスタートが起きて、1回の操作に数秒かかっていた。
+//   相談開始・相談完了も、0.5 vCPU・concurrency 1 ではスタッフ2人が同時に押すだけでコールドスタート（本番で約4.4秒）が起きていた
+// - それ以外（定期処理を含む10関数）: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
+// 1台ずつ動いたときの合計は 1×10 + 0.5×10 = 15 vCPU で、全関数の一括デプロイでもクォータ（20 vCPU）に収まる。
 setGlobalOptions({ region: REGION, maxInstances: 10, cpu: 0.5, concurrency: 1 });
 const FAST = { cpu: 1, concurrency: 80 } as const;
 
@@ -33,11 +35,6 @@ const RATE_LIMIT_SECRET = defineSecret('RATE_LIMIT_SECRET');
 const EMULATOR_SECRET = 'emulator-only-rate-limit-secret';
 const isEmulator = process.env.FUNCTIONS_EMULATOR === 'true';
 
-/**
- * App Check の強制（設計書 4章）。functions/.env.<プロジェクト> で切り替える（docs/p4-integration.md）。
- * 既定は false: 画面に App Check を入れてトークンが付くのを確かめてから true にする。負荷テストの間も false
- */
-const ENFORCE_APP_CHECK = defineBoolean('ENFORCE_APP_CHECK', { default: false });
 /**
  * 発券・呼出を常駐させる台数（設計書 4章「開催日は minInstances 1」）。
  * 待機中も課金されるので、開催日（とリハーサル・負荷テスト）の前に 1 にしてデプロイし、終わったら 0 に戻す
@@ -90,7 +87,6 @@ function callable<Req, Res>(handler: Handler<Req, Res>, opts: { secret?: boolean
   return onCall<Req, Promise<Res>>(
     {
       secrets: opts.secret ? [RATE_LIMIT_SECRET] : [],
-      enforceAppCheck: ENFORCE_APP_CHECK,
       ...(opts.hot ? { ...FAST, minInstances: HOT_INSTANCES } : opts.fast ? FAST : {}),
       ...(opts.maxInstances ? { maxInstances: opts.maxInstances } : {}),
     },
@@ -114,8 +110,8 @@ export const setBooth = callable(staff.setBooth);
 export const releaseAssignment = callable(staff.releaseAssignment);
 export const heartbeat = callable(staff.heartbeat, { fast: true });
 export const callNext = callable(staff.callNext, { hot: true });
-export const startConsult = callable(staff.startConsult);
-export const completeConsult = callable(staff.completeConsult);
+export const startConsult = callable(staff.startConsult, { fast: true });
+export const completeConsult = callable(staff.completeConsult, { fast: true });
 export const skipTicket = callable(staff.skipTicket);
 export const returnTicket = callable(staff.returnTicket);
 export const setSlotPaused = callable(staff.setSlotPaused);

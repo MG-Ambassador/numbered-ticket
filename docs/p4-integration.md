@@ -8,7 +8,7 @@
 | # | 作業 | 状態 |
 | --- | --- | --- |
 | 1 | 150組の負荷シナリオ（`verify/src/p4/load.scenario.ts`） | **済**。Emulator で流れることを確認。本番は未実施 |
-| 2 | App Check・常駐台数を設定で切り替えられるようにする | **済**（コード）。本番の設定は未実施 |
+| 2 | App Check・常駐台数を設定で切り替えられるようにする | 常駐台数は**済**（2026-12-16 に自動切替を直した）。App Check は**使わない**と決定（2026-12-16、2章） |
 | 3 | GitHub Actions＋WIF のデプロイ（`.github/workflows/deploy.yml`、`scripts/setup-wif.sh`） | **済**。2026-11-26 に `setup-wif.sh` を実行し、リポジトリ変数と Environment `production` を登録。手動実行で画面のデプロイが2回通った |
 | 4 | 画面のバンドル: スタッフ・管理画面を分割読み込みに | **済** |
 | 5 | 本番へのデプロイ（関数・索引・TTL・画面） | **済**。2026-11-26 に main（`d6f171a`、PR #4・#5 を含む）に追いついた（下の「本番の現在の状態」） |
@@ -62,25 +62,23 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
 
 | 変数 | 既定 | 意味 |
 | --- | --- | --- |
-| `ENFORCE_APP_CHECK` | `false` | callable 関数で App Check を強制する |
-| `HOT_INSTANCES` | `0` | `issueTicket`・`callNext`・`enterEvent`・`staffLogin` のデプロイ時既定の `minInstances`。通常は `scheduledTick` が開場30分前に `1`・閉場後に `0` へ自動切替する（本番の負荷テストなどイベント外で常駐させたい場合のみ手動変更） |
+| `HOT_INSTANCES` | `0` | `issueTicket`・`callNext`・`enterEvent`・`staffLogin` のリビジョン単位の `minInstances`（デプロイ時の既定）。0 のままでよい。サービス単位とリビジョン単位では大きいほうが効くので、1 にするとイベント外も常駐し続ける |
 
 **常駐の自動切替と DB 読み取り回数の表示（`scheduledTick` → `system/runtimeStatus`）**:
-- `scheduledTick` が開場30分前〜閉場のあいだ `issueticket`・`callnext`・`enterevent`・`stafflogin` の `minInstanceCount` を自動で `1` にし、閉場後に `0` へ戻す（15分ごとに再確認するため、開催中のデプロイ上書きも自動修復される）。
+- `scheduledTick` が開場30分前〜閉場のあいだ、`HOT_SERVICES`（`issueticket`・`callnext`・`enterevent`・`stafflogin`・`operatorlogin`・`adminapi`）のサービス単位の最小インスタンス数を `1` にし、閉場後に `0` へ戻す（`functions/src/core/gcpOps.ts`）。
+  - 切り替えは `gcloud run services update --min` と同じく、Cloud Run v1 API（`serving.knative.dev/v1`）で GET → PUT し、サービスの注釈 `run.googleapis.com/minScale` だけを変える。リビジョンは作られない。
+  - v2 API の PATCH（`template.scaling` でも `scaling` でも）は、Cloud Functions が固定したリビジョン名とぶつかり 409 になる。2026-12-16 までの開催日は、このため一度も常駐していなかった（同日に `heartbeat` で確認）。
+  - 15分ごとに実際の値を確かめ直すので、開催中のデプロイで注釈が消えても自動で付け直される。
 - 5分ごとに Cloud Monitoring（`firestore.googleapis.com/document/read_count`）から本日（JST）の Firestore 読み取り合計を取得し、管理画面の上部に常駐状態とあわせて表示する。
-- 実行サービスアカウント（`${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`）には `scripts/setup-wif.sh` で最小権限（`issueticket` / `callnext` / `enterevent` / `stafflogin` への `roles/run.developer`、自身への `roles/iam.serviceAccountUser`、プロジェクトの `roles/monitoring.viewer`）を付与しておく。
+- 実行サービスアカウント（`${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`）には `scripts/setup-wif.sh` で最小権限（`HOT_SERVICES` の6サービスへの `roles/run.developer`、自身への `roles/iam.serviceAccountUser`、プロジェクトの `roles/monitoring.viewer`）を付与しておく。
 
-画面は `VITE_APPCHECK_SITE_KEY`（reCAPTCHA Enterprise のサイトキー）があるときだけ App Check を初期化する（`web/src/firebase.ts`）。Emulator では使わない。
+**準備・リハーサルの間も常駐させたいとき**: 専用のスイッチは作らない（2026-12-16 決定）。管理画面で、開場が30分以内に来るテスト用のイベントを作ると、1〜2分で上の自動切替が働く。終わったら、管理画面でそのイベントを閉場する。次の1分ごとの処理で `0` へ戻る（閉場の1時間後に、イベントの中身は自動で消える）。常駐中は6サービス×1台ぶんの待機料金がかかる。
 
-**強制までの順番**（いきなり強制すると、トークンの付かない画面がすべて止まる）:
-
-1. Google Cloud コンソールで reCAPTCHA Enterprise のキー（ウェブサイト、ドメインは `oc-ticket-2027.web.app` と公開 URL）を作る
-2. Firebase コンソールの App Check で Web アプリに reCAPTCHA Enterprise を登録する
-3. リポジトリ変数 `VITE_APPCHECK_SITE_KEY` を入れて画面をデプロイする
-4. App Check の画面で Firestore・Storage・Functions の「確認済みのリクエスト」が大半になったのを確かめる
-5. Firestore・Storage はコンソールで「適用」、関数は `ENFORCE_APP_CHECK=true` にしてデプロイ
-
-負荷シナリオ（Node から呼ぶ）は App Check のトークンを持たない。本番の負荷テストは強制の前に行うか、その間だけ強制を外す。
+**App Check は使わない（2026-12-16 決定）**:
+- 画面にサイトキーを入れて App Check を初期化していたが、強制（関数の `enforceAppCheck`、Firestore・Storage の「適用」）はしていなかった。そのため守る効果はなく、画面を開くたびに reCAPTCHA の読み込みとトークン交換（通信6本）で起動を遅くしていた（2026-12-16 に本番で確認）。
+- 強制すると、学校のネットワークや広告ブロッカーで Google への通信が止められた端末も弾くおそれがある。整理券の不正取得は、入場コード・スタッフコードの回数制限と Firestore のルール（クライアントからの書き込みは全拒否）で防ぐ。
+- 画面の初期化（`web/src/firebase.ts`）、関数の `ENFORCE_APP_CHECK`、デプロイの `VITE_APPCHECK_SITE_KEY` を外した。リポジトリ変数 `VITE_APPCHECK_SITE_KEY` と reCAPTCHA Enterprise のキーは使われなくなったので、消してよい。
+- 使うことにしたら、この変更を戻したうえで、強制の前に Firebase コンソールの App Check で「確認済みのリクエスト」が大半になったのを確かめる。負荷シナリオ（Node から呼ぶ）はトークンを持たないので、本番の負荷テストの間は強制を外す。
 
 ## 3. デプロイ（GitHub Actions＋WIF）
 
@@ -95,7 +93,6 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
    | --- | --- |
    | `GCP_WIF_PROVIDER`・`GCP_DEPLOY_SA` | `setup-wif.sh` の最後に表示される値 |
    | `VITE_FB_API_KEY`・`VITE_FB_AUTH_DOMAIN`・`VITE_FB_PROJECT_ID`・`VITE_FB_STORAGE_BUCKET`・`VITE_FB_APP_ID` | 手元の `web/.env.production` と同じ値（公開される設定値で、秘密ではない） |
-   | `VITE_APPCHECK_SITE_KEY` | 2 の手順で作ったもの（まだなら空のまま） |
 
 3. GitHub の Environments に `production` を作る（承認者を付ければ、デプロイの前に承認を挟める）
 
@@ -130,7 +127,7 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
 
 - 作成時に開場を 2025 年と入力し、定期処理がすぐ開場してしまった。開場時刻を直しても状態は戻らないため、入場・整理券が0件なのを確かめてから Admin SDK で `scheduled` に戻し、board を作り直した（監査ログには残らない）。その後、開催は24時間以内・閉場は今より後に限る検証を入れたが、不要との判断で 2026-11-27 に外した（開場時刻を未来へ変える戻し方は残してある）。開場中に開場時刻を未来へ変えると（入場・整理券がなければ）開場前に戻るよう直した（P2 の `createEvent` / `updateEvent`）
 
-- App Check はサイトキーを画面に入れただけ。強制（`ENFORCE_APP_CHECK=true`、コンソールの「適用」）はまだ
+- App Check はサイトキーを画面に入れただけ。強制（`ENFORCE_APP_CHECK=true`、コンソールの「適用」）はまだ（2026-12-16 に、App Check は使わないと決定。2章）
 
 ### 手順
 

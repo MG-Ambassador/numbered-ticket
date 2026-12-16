@@ -446,10 +446,10 @@ html { scroll-behavior: smooth; }
       </tr>
       <tr>
         <td><b>App Check /<br>reCAPTCHA Enterprise</b></td>
-        <td>正規のブラウザ以外からの不正な自動アクセス（ボット等）をブロック</td>
-        <td>月 1万回の判定まで無料</td>
-        <td><span class="badge free">0円（無料枠内）</span></td>
-        <td>開催規模なら余裕で無料枠内。不正アクセス急増時だけ注意</td>
+        <td>使っていない（2026-12-16 に使わないと決定）</td>
+        <td>―</td>
+        <td><span class="badge free">0円</span></td>
+        <td>不正な入力は回数制限とルールで防ぐ</td>
       </tr>
       <tr>
         <td><b>Cloud Logging /<br>Monitoring</b></td>
@@ -528,7 +528,7 @@ html { scroll-behavior: smooth; }
       <span class="ic">4</span>
       <div>
         <b>不正アクセスのブロック</b>
-        <p>入場コード・スタッフコードの連続入力を回数制限（レートリミット）で止め、さらに App Check（reCAPTCHA Enterprise）で不正な外部アクセスを弾く設計です。</p>
+        <p>入場コード・スタッフコードの連続入力を回数制限（レートリミット）で止め、データの書き込みは関数からだけに限る（Firestore のルールでクライアントからの書き込みを全拒否する）設計です。</p>
       </div>
     </div>
   </div>
@@ -745,7 +745,6 @@ html { scroll-behavior: smooth; }
       <li><b>Firestore 読み書き件数の確認</b>：Cloud Monitoring の <code>firestore.googleapis.com/document/read_count</code>・<code>write_count</code>、または Firebase コンソールの Firestore「使用状況」で確認。PITR（ポイントインタイムリカバリ）は課金とプライバシー要件の両面から無効のまま維持する。</li>
       <li><b>Artifact Registry クリーンアップ</b>：コンテナイメージは1日で自動削除するポリシーを設定済み。デプロイ回数が増えた月に Storage 課金が増えていないか確認する。</li>
       <li><b>リクエストログの戻し忘れ防止</b>：調査用に Identity Platform のリクエストログ（<code>monitoring.requestLogging.enabled</code>）を一時有効にした場合は、調査終了後ただちに無効へ戻す。</li>
-      <li><b>App Check 強制</b>：<code>ENFORCE_APP_CHECK=true</code> とコンソール側での Firestore / Storage 強制を適用しておくと、不正アクセスによる読み書き課金膨張を防げる（負荷テスト時のみ一時解除）。</li>
     </ul>
   </details>
 </section>
