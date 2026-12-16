@@ -19,12 +19,12 @@ import {
 import { writeBoardSlot } from './board.js';
 import { expireAtFor, runTx } from './common.js';
 import type { Deps } from './context.js';
-import { closeEvent, expireRemaining, openEvent } from './lifecycle.js';
+import { PURGE_AFTER_CLOSE_MS, closeEvent, expireRemaining, openEvent } from './lifecycle.js';
 import { buildStats } from './stats.js';
 import { assertTransition } from './transitions.js';
 
-/** 閉場からこの時間が過ぎたら削除する */
-export const PURGE_AFTER_CLOSE_MS = 60 * 60_000;
+/** 閉場からこの時間が過ぎたら削除する（lifecycle.ts。この時間までなら再開できる） */
+export { PURGE_AFTER_CLOSE_MS };
 /** 開場のこの時間前から常駐（minInstances=1）にする */
 export const WARMUP_BEFORE_OPEN_MS = 30 * 60_000;
 /** 常駐設定に変化がなくても Cloud Run の実状態を再確認する間隔 */
@@ -93,7 +93,8 @@ export async function tick(deps: Deps): Promise<TickResult> {
         // 閉場の後片付けが途中で止まっていたら続きを行う（有効な整理券が1枚でも残っていれば）
         const left = await db.collection(paths.tickets(eid)).where('state', 'in', [...ACTIVE_TICKET_STATES]).limit(1).get();
         if (!left.empty) await expireRemaining(db, eid, now);
-        if (t >= closesAt + PURGE_AFTER_CLOSE_MS) {
+        // 削除は実際に閉場した時刻から1時間後（早めに「いま閉場する」を押したときも、プライバシーの約束どおり）
+        if (t >= (event.closedAt?.toMillis() ?? closesAt) + PURGE_AFTER_CLOSE_MS) {
           await purgeEvent(deps, eid, now);
           result.purged.push(eid);
           state = 'purged';

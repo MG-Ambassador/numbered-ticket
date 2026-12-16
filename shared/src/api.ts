@@ -149,7 +149,9 @@ export type AdminRequest =
   | { op: 'updateEvent'; eid: string; settings: Partial<Omit<EventSettings, 'kind'>> }
   /** Room 一覧のフォルダに入れる（null・空文字で未分類へ）。閉場・削除済みのイベントも動かせる */
   | { op: 'setEventFolder'; eid: string; folder: string | null }
-  /** ごみ箱（削除済み＝purged のイベント）を空にする。統計も含めて完全に消える */
+  /** ごみ箱に入れる・戻す。閉場後の削除が済んだ（purged）イベントだけ入れられる。戻すとアーカイブに戻る */
+  | { op: 'setEventTrashed'; eid: string; trashed: boolean }
+  /** ごみ箱（trashed にした削除済みのイベント）を空にする。統計も含めて完全に消える */
   | { op: 'emptyTrash' }
   /** A-03: 表示と再発行は auditLog に残す */
   | { op: 'viewCodes'; eid: string }
@@ -163,6 +165,8 @@ export type AdminRequest =
   /** A-05 */
   | { op: 'openEvent'; eid: string }
   | { op: 'closeEvent'; eid: string }
+  /** 閉場から1時間以内（削除前）の回を、新しい閉場時刻で開場中に戻す。無効になった整理券・消したメモは戻らない */
+  | { op: 'reopenEvent'; eid: string; closesAt: string }
   | { op: 'setGlobalPaused'; eid: string; paused: boolean }
   /** adminManaged は学生枠だけ、adminBooths（PC で運用する教員ブースの番号の一覧）は教員枠だけ */
   | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number; consultMinutes?: number | null; adminManaged?: boolean; adminBooths?: string[] }
@@ -313,6 +317,10 @@ export const ERROR_REASONS = {
   containsContact: 'URL や SNS の ID は登録できません',
   /** 管理者: 入場した方がいるので、開場時刻をあとに変えられない（開場前に戻すと入った方を締め出す） */
   eventStarted: '入場した方がいるため、開場時刻をあとに変えられません',
+  /** 管理者: 削除済みの回は、名前の変更とフォルダ・ごみ箱の移動しかできない */
+  eventPurged: '削除済みの回のため変更できません（名前の変更とフォルダ・ごみ箱の移動だけできます）',
+  /** 管理者: 閉場から1時間がたって、再開できない */
+  reopenExpired: '閉場から1時間がたったため、再開できません',
   /** 管理者: 並んでいる方・担当がいる枠は消せない */
   slotInUse: '並んでいる方か担当のいる枠は削除できません',
   /** 運営ログイン: 運営IDかパスワードが違う（どちらが違うかは教えない）・停止中のアカウントも同じ */

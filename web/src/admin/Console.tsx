@@ -20,6 +20,7 @@ import { usePhone } from './usePhone';
 import { RECORDS_VIEWS, Records, type RecordsView } from './Records';
 import { SlotsAdmin } from './SlotsAdmin';
 import { SnackProvider } from './Snack';
+import { ReopenEvent } from './ReopenEvent';
 import { Stats } from './Stats';
 import { Today } from './Today';
 import { formatClock, formatJst } from './time';
@@ -28,7 +29,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   scheduled: '開場前',
   open: '開場中',
   closed: '閉場',
-  purged: 'ごみ箱',
+  purged: '終了',
 };
 
 export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
@@ -445,22 +446,27 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
               )
             ) : current && page ? (
               <>
-                {current.state === 'purged' && pageId !== 'dashboard' ? (
+                {current.state === 'purged' && pageId !== 'dashboard' && !(pageId === 'settings' && settingsSub === 'event') ? (
                   <Notice kind="info" icon="alert">
-                    このイベントは閉場後の削除が済んでいます。残っているのは統計だけです。
+                    閉場後の削除が済んでいるため、この画面は変更できません。残っているのは統計だけです（名前の変更と、フォルダ・ごみ箱への移動は「ファイルの一覧」からできます）。
                   </Notice>
                 ) : null}
                 {pageId === 'dashboard' &&
                   (ended ? (
-                    <Card title="この回は終了しました">
-                      <p className="p">
-                        {current.state === 'purged' ? '閉場後の削除が済んでいます。残っているのは統計だけです。' : '閉場しました。整理券はすべて無効になっています。結果は統計から確かめられます。'}
-                      </p>
-                      <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => go('records', 'stats')}>
-                        <AIcon name="chart" />
-                        統計を見る
-                      </button>
-                    </Card>
+                    <>
+                      <Card title="この回は終了しました">
+                        <p className="p">
+                          {current.state === 'purged'
+                            ? '閉場後の削除が済んでいます。残っているのは統計だけです。'
+                            : '閉場しました。整理券はすべて無効になっています。結果は統計から確かめられます。閉場から1時間は、設定の変更と、もう一度開場することができます。'}
+                        </p>
+                        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => go('records', 'stats')}>
+                          <AIcon name="chart" />
+                          統計を見る
+                        </button>
+                      </Card>
+                      {current.state === 'closed' && <ReopenEvent session={session} event={current} />}
+                    </>
                   ) : (
                     <Today session={session} event={current} onAttention={setAttention} onGo={go} />
                   ))}
@@ -472,13 +478,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     <Chips label="イベント設定の項目" items={settingsChips.map((c) => ({ id: c.id, label: c.label }))} value={settingsSub ?? ''} onChange={(id) => go('settings', id)} />
                     {settingsSub === 'event' && (
                       <Card title="開場・閉場と相談の設定">
-                        {ended ? (
-                          <Notice kind="info" icon="alert">
-                            閉場後は変更できません。
-                          </Notice>
-                        ) : (
-                          <EventForm session={session} event={current} onSaved={() => {}} />
-                        )}
+                        <EventForm session={session} event={current} onSaved={() => {}} />
                       </Card>
                     )}
                     {(settingsSub === 'students' || settingsSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={settingsSub} addTick={addTick} />}

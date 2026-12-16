@@ -1,6 +1,6 @@
 // 画面の表示用の計算（shared/src/display.ts）。Emulator は使わない（npm run test:unit）
 import { describe, expect, it } from 'vitest';
-import { aheadOf, estimateWaitMinutes, formatCode, formatStaffCode } from '@nt/shared';
+import { aheadOf, digitsOnly, estimateWaitMinutes, formatCode, formatStaffCode } from '@nt/shared';
 
 const student = (serving: number, avgMin = 10) => ({ activeBooths: 1, servingNumbers: Array(serving).fill(1), avgConsultSeconds: avgMin * 60 });
 
@@ -35,6 +35,9 @@ describe('表示の補助', () => {
   });
   it('コードの区切り（038-4712、0384-7125）', () => {
     expect(formatCode('0384712')).toBe('038-4712');
+    // 日本語キーボードの全角数字・全角ハイフンも数字として扱う
+    expect(digitsOnly('０３８－４７１２')).toBe('0384712');
+    expect(formatCode('０３８４７１２')).toBe('038-4712');
     expect(formatCode('03847125')).toBe('0384-7125');
     expect(formatStaffCode('038471')).toBe('0384-71');
   });

@@ -27,6 +27,9 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
   const [kind, setKind] = useState<EventKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** 閉場後の削除が済んだ回は、名前しか変えられない */
+  const purged = event?.state === 'purged';
+  const closed = event?.state === 'closed';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -45,8 +48,8 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
     setMsg(null);
     try {
       if (event) {
-        // 種類は作成時に固定（送らない）
-        await session.api({ op: 'updateEvent', eid: event.id, settings: common });
+        // 種類は作成時に固定（送らない）。削除済みの回は名前だけ
+        await session.api({ op: 'updateEvent', eid: event.id, settings: purged ? { title: common.title } : common });
         setMsg({ ok: true, text: '保存しました。' });
         onSaved();
       } else {
@@ -62,7 +65,9 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
     }
   }
 
-  const valid = title.trim() && opensAt && closesAt && closesAt > opensAt && (event || kind);
+  const valid = purged ? !!title.trim() : title.trim() && opensAt && closesAt && closesAt > opensAt && (event || kind);
+  /** 開場前の回で閉場時刻がもう過ぎていると、開場せずにそのまま閉場する */
+  const pastClose = event?.state === 'scheduled' || !event ? !!closesAt && Date.parse(fromJstInput(closesAt)) <= Date.now() : false;
   return (
     <form className="list" onSubmit={submit}>
       {event ? (
@@ -93,6 +98,15 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
         </label>
         <input id="e-title" className="in" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="2027年3月 オープンキャンパス" />
       </div>
+      {purged ? (
+        <p className="small p">閉場後の削除が済んでいるため、名前だけ変えられます。開場・閉場の時刻や相談の設定は変えられません。</p>
+      ) : (
+        <>
+      {closed && (
+        <Notice kind="info" icon="alert">
+          閉場から1時間（削除まで）は設定を変えられます。時刻を変えても、開場には戻りません。開場に戻すときは、ダッシュボードの「もう一度開場する」を使ってください。
+        </Notice>
+      )}
       <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div className="field grow">
           <label className="label" htmlFor="e-open">
@@ -128,6 +142,13 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
         </label>
         <textarea id="e-themes" className="ta" rows={6} value={themes} onChange={(e) => setThemes(e.target.value)} />
       </div>
+        </>
+      )}
+      {pastClose && !purged && (
+        <Notice kind="warn" icon="alert">
+          閉場時刻がいまより前です。このままだと、開場せずにすぐ閉場します。
+        </Notice>
+      )}
       {msg && (
         <Notice kind={msg.ok ? 'ok' : 'danger'} icon={msg.ok ? 'check' : 'alert'}>
           {msg.text}

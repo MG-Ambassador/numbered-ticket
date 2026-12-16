@@ -25,7 +25,7 @@ import { activeBoothCount, writeBoardSlot } from './board.js';
 import { SLOT_ID, expireAtFor, getOrFail, isActive, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, requireRole, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
-import { findActiveEvent } from './event.js';
+import { findActiveEvents } from './event.js';
 import { assertTransition } from './transitions.js';
 import { rateLimitRef, readRateLimit, recordFailure, retryAfterSeconds } from './rateLimit.js';
 
@@ -48,11 +48,12 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
   const me = requireAnonymous(caller);
   const now = deps.now();
   const { db } = deps;
-  const { eid, event } = await findActiveEvent(db);
+  // 受付中のイベントが複数あっても（ブース型と単一型を同じ日に並べるなど）、コードが一致したイベントに入る
+  const { anchor, all } = await findActiveEvents(db);
 
   const secret = deps.rateLimitSecret();
-  const deviceRef = rateLimitRef(db, eid, secret, 'entryDevice', me.uid);
-  const ipRef = rateLimitRef(db, eid, secret, 'entryIp', me.ip ?? 'unknown');
+  const deviceRef = rateLimitRef(db, anchor.eid, secret, 'entryDevice', me.uid);
+  const ipRef = rateLimitRef(db, anchor.eid, secret, 'entryIp', me.ip ?? 'unknown');
   const code = normalizeEntryCode(req?.code);
 
   const result = await runTx(db, async (tx) => {
@@ -61,23 +62,30 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
     const wait = Math.max(retryAfterSeconds(device, now) ?? 0, retryAfterSeconds(ip, now) ?? 0);
     if (wait > 0) return { ok: false as const, retryAfterSeconds: wait };
 
-    const secrets = await tx.get(db.doc(paths.secretCodes(eid)));
-    const visitorRef = db.doc(paths.visitor(eid, me.uid));
-    const visitorSnap = await tx.get(visitorRef);
-    const expected = secrets.exists ? (secrets.data() as SecretCodesDoc).entryCode : null;
-
-    if (!code || !expected || !sameCode(code, expected)) {
+    // すべてのイベントのコードと照合してから決める（何番目で一致したかで時間が変わらないように、途中で抜けない）。
+    // 同じコードが複数のイベントにあれば、開場が早いほう（新しいコードは重ならないように作る）
+    const entryCodes = await Promise.all(all.map(({ eid }) => tx.get(db.doc(paths.secretCodes(eid)))));
+    let hit: (typeof all)[number] | null = null;
+    all.forEach((candidate, i) => {
+      const snap = entryCodes[i]!;
+      const expected = snap.exists ? (snap.data() as SecretCodesDoc).entryCode : null;
+      if (code && expected && sameCode(code, expected) && !hit) hit = candidate;
+    });
+    if (!hit) {
       recordFailure(tx, device, now);
       recordFailure(tx, ip, now);
       return { ok: false as const, retryAfterSeconds: null };
     }
 
+    const matched: (typeof all)[number] = hit;
+    const visitorRef = db.doc(paths.visitor(matched.eid, me.uid));
+    const visitorSnap = await tx.get(visitorRef);
     if (!visitorSnap.exists) {
-      const doc: VisitorDoc = { enteredAt: Timestamp.fromDate(now), activeTicketId: null, expireAt: expireAtFor(event) };
+      const doc: VisitorDoc = { enteredAt: Timestamp.fromDate(now), activeTicketId: null, expireAt: expireAtFor(matched.event) };
       tx.create(visitorRef, doc);
-      return { ok: true as const, activeTicketId: null };
+      return { ok: true as const, eid: matched.eid, activeTicketId: null };
     }
-    return { ok: true as const, activeTicketId: (visitorSnap.data() as VisitorDoc).activeTicketId };
+    return { ok: true as const, eid: matched.eid, activeTicketId: (visitorSnap.data() as VisitorDoc).activeTicketId };
   });
 
   if (!result.ok) {
@@ -86,10 +94,10 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
   }
 
   // クレームはトランザクションの外で付ける。失敗しても再試行すれば同じ結果になる
-  if (me.eid !== eid || me.role !== 'visitor') {
-    await deps.auth.setCustomUserClaims(me.uid, { eid, role: 'visitor' });
+  if (me.eid !== result.eid || me.role !== 'visitor') {
+    await deps.auth.setCustomUserClaims(me.uid, { eid: result.eid, role: 'visitor' });
   }
-  return { eid, activeTicketId: result.activeTicketId };
+  return { eid: result.eid, activeTicketId: result.activeTicketId };
 }
 
 // ---------------------------------------------------------------------------

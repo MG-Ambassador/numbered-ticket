@@ -7,7 +7,7 @@
 // - アカウントの version を進めると、そのアカウントの全ログインが次の操作から無効になる
 //   （callable は毎回 operators/{opId} を読んで照合、ルールも同じ照合をする）
 // - 仮パスワードのまま（mustChange）の間は、自分の情報の取得とパスワード変更しかできない
-import { Timestamp, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
+import { Timestamp, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import {
   ADMIN_OP_PERMISSIONS,
   OPERATOR_ROLES,
@@ -134,6 +134,18 @@ export async function authorizeOperator(deps: Deps, caller: Caller | null, op: A
   return { loginId: operator.loginId, role, operator };
 }
 
+/**
+ * 操作者本人のログインが、いまも有効か（トランザクションの中で読み直す）。authorizeOperator で確かめてから書き込むまでの間に、
+ * 別の管理者に停止・再発行・ロール変更されていたら、その操作は通さない。
+ * これがないと、システム管理者2人が同時に互いを停止して、有効な管理者が0人になる（読み取りが重なるので、片方は読み直して失敗する）。
+ * 書き込みの前に呼ぶ
+ */
+async function assertActorCurrent(tx: Transaction, db: Firestore, ctx: OperatorContext): Promise<void> {
+  const snap = await tx.get(db.doc(paths.operator(ctx.loginId)));
+  const current = snap.exists ? (snap.data() as OperatorDoc) : null;
+  if (!current || current.active !== true || current.version !== ctx.operator.version) fail('permission-denied', 'sessionExpired');
+}
+
 // ---------------------------------------------------------------------------
 // 自分の情報・パスワード変更
 // ---------------------------------------------------------------------------
@@ -209,7 +221,9 @@ export async function createOperator(
   const passwordHash = await hashPassword(temporaryPassword);
   const ref = db.doc(paths.operator(loginId));
   const created = await db.runTransaction(async (tx) => {
-    if ((await tx.get(ref)).exists) return false;
+    const exists = (await tx.get(ref)).exists;
+    await assertActorCurrent(tx, db, ctx);
+    if (exists) return false;
     const stamp = Timestamp.fromDate(now);
     // version は作成時刻（ミリ秒）から始める。ID の変更で空いた旧 ID を作り直しても、旧 ID の古いログイン（小さい version）と重ならない
     const doc: OperatorDoc = { loginId, displayName, role, passwordHash, active: true, mustChange: true, version: now.getTime(), createdAt: stamp, updatedAt: stamp };
@@ -239,6 +253,7 @@ export async function operatorAction(
   const ref = db.doc(paths.operator(loginId));
   const updated = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    await assertActorCurrent(tx, db, ctx);
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
     if (!manageableRoles(ctx.role).includes(listedRole(current.role))) fail('permission-denied', 'forbidden');
@@ -276,6 +291,7 @@ export async function setOperatorRole(
   const ref = db.doc(paths.operator(loginId));
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    await assertActorCurrent(tx, db, ctx);
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
     const currentRole = listedRole(current.role);
@@ -319,6 +335,7 @@ export async function updateOperator(
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const taken = newRef ? await tx.get(newRef) : null;
+    if (!self) await assertActorCurrent(tx, db, ctx);
     if (!snap.exists) fail('not-found', 'operatorNotFound');
     const current = snap.data() as OperatorDoc;
     if (!self && !allowed.includes(listedRole(current.role))) fail('permission-denied', 'forbidden');

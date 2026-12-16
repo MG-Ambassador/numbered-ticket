@@ -214,7 +214,7 @@ describe('A-02 イベント設定・A-03 コード', () => {
     await expectReason(call({ op: 'createEvent', settings: { ...SETTINGS, themes: ['詳しくは example.com'] } }), 'containsContact');
   });
 
-  it('相談時間を変えると board の目安時間の材料も変わる。閉場後は変えられない', async () => {
+  it('相談時間を変えると board の目安時間の材料も変わる。閉場後（削除前）も変えられ、削除後は名前だけ', async () => {
     const { eid } = await call<{ eid: string }>({ op: 'createEvent', settings: SINGLE });
     await call({ op: 'updateEvent', eid, settings: { consultMinutes: 15 } });
     expect((await read<EventDoc>(paths.event(eid))).consultMinutes).toBe(15);
@@ -222,7 +222,12 @@ describe('A-02 イベント設定・A-03 コード', () => {
     expect((await logs(eid)).find((l) => l.action === 'event.update')?.detail).toEqual({ fields: 'consultMinutes' });
 
     await db.doc(paths.event(eid)).update({ state: 'closed' });
-    await expectReason(call({ op: 'updateEvent', eid, settings: { consultMinutes: 10 } }), 'invalidState');
+    await call({ op: 'updateEvent', eid, settings: { consultMinutes: 10 } });
+    expect((await read<EventDoc>(paths.event(eid))).consultMinutes).toBe(10);
+    expect((await read<EventDoc>(paths.event(eid))).state).toBe('closed');
+
+    await db.doc(paths.event(eid)).update({ state: 'purged' });
+    await expectReason(call({ op: 'updateEvent', eid, settings: { consultMinutes: 20 } }), 'eventPurged');
   });
 
   it('開場中に開場時刻を未来へ変えると開場前に戻る。入場した方がいれば断る', async () => {
@@ -401,10 +406,10 @@ describe('A-04 枠の登録', () => {
   });
 
   it('URL・SNS の ID の判定', () => {
-    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x']) {
+    for (const t of ['https://a.jp', 'ｈｔｔｐｓ：//a', 'www.example', 'example.com', 'meigaku.ac.jp 見てね', '@taro_123', 'インスタ: taro', 'LINE ID abc', 'Twitter：@x', 'ライン ID', 'ig: taro', 'LINE：abc']) {
       expect(containsContact(t), t).toBe(true);
     }
-    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA']) {
+    for (const t of ['心理学部 2年', '部活と勉強の両立', 'メールで相談した話', 'TOEIC 800点', '3.5 GPA', 'Deadline: 5/1', 'Online: 参加できます', 'Timeline：2年間']) {
       expect(containsContact(t), t).toBe(false);
     }
   });
@@ -515,15 +520,40 @@ describe('A-05 当日の操作', () => {
 
 // ---------------------------------------------------------------------------
 
-describe('ごみ箱を空にする', () => {
-  it('削除済み（purged）のイベントだけを、残っている統計ごと消す。記録は operatorAudit に残る', async () => {
+describe('アーカイブとごみ箱', () => {
+  it('閉場後のイベントは自動ではごみ箱に入らない。ごみ箱に入れていない purged は空にしても消えない', async () => {
+    await seedEvent({ eid: 'kept', state: 'purged' });
+    expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 0 });
+    expect((await db.doc(paths.event('kept')).get()).exists).toBe(true);
+  });
+
+  it('ごみ箱に入れられるのは閉場後（closed / purged）だけ。戻すとアーカイブに戻る', async () => {
+    await seedEvent({ eid: 'live', state: 'open' });
+    await expectReason(call({ op: 'setEventTrashed', eid: 'live', trashed: true }), 'invalidState');
+    await seedEvent({ eid: 'soon', state: 'scheduled' });
+    await expectReason(call({ op: 'setEventTrashed', eid: 'soon', trashed: true }), 'invalidState');
+    await seedEvent({ eid: 'done', state: 'closed' });
+    await call({ op: 'setEventTrashed', eid: 'done', trashed: true });
+    expect((await read<EventDoc>(paths.event('done'))).trashed).toBe(true);
+    await seedEvent({ eid: 'old', state: 'purged' });
+    await call({ op: 'setEventTrashed', eid: 'old', trashed: true });
+    expect((await read<EventDoc>(paths.event('old'))).trashed).toBe(true);
+    await call({ op: 'setEventTrashed', eid: 'old', trashed: false });
+    expect((await read<EventDoc>(paths.event('old'))).trashed).toBe(false);
+    await expectReason(call({ op: 'setEventTrashed', eid: 'old', trashed: 'yes' as unknown as boolean }), 'invalidInput');
+  });
+
+  it('ごみ箱に入れた削除済みのイベントだけを、残っている統計ごと消す。記録は operatorAudit に残る', async () => {
     await seedEvent({ eid: 'gone', state: 'purged' });
     await db.doc(paths.stats('gone', '2027-03-20')).set({ date: '2027-03-20', issued: 3 });
+    await call({ op: 'setEventTrashed', eid: 'gone', trashed: true });
+    await seedEvent({ eid: 'archived', state: 'purged' });
     await seedEvent({ eid: 'done', state: 'closed' });
     await seedEvent({ eid: 'live', state: 'open' });
     expect(await call({ op: 'emptyTrash' })).toEqual({ deleted: 1 });
     expect((await db.doc(paths.event('gone')).get()).exists).toBe(false);
     expect((await db.collection('events/gone/stats').get()).size).toBe(0);
+    expect((await db.doc(paths.event('archived')).get()).exists).toBe(true);
     expect((await db.doc(paths.event('done')).get()).exists).toBe(true);
     expect((await db.doc(paths.event('live')).get()).exists).toBe(true);
     const audits = (await db.collection(paths.operatorAudit).get()).docs.map((d) => d.data());

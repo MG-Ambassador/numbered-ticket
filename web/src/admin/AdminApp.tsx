@@ -32,6 +32,7 @@ export function AdminApp() {
   const justLoggedInRef = useRef<OperatorIdentity | null>(null);
 
   useIdleLogout(!!user);
+  useSessionWatch(!!user && isAdmin);
 
   // ログインしたら、自分の情報（ロール・仮パスワードのままか）を取る。ログイン状態が変わるたびに取り直す
   useEffect(() => {
@@ -117,6 +118,34 @@ function Shell({ title, lead, children }: { title: string; lead?: string; childr
       </section>
     </main>
   );
+}
+
+/** 無効になったログインを確かめる間隔。停止・再発行・ロール変更・ID 変更の「すぐに無効」を、画面を開いたままでも1分以内に効かせる */
+const SESSION_WATCH_MS = 60_000;
+
+/**
+ * ログイン中の画面を開いたままでも、停止・再発行・ロール変更・ID 変更で無効になったら、ログイン画面に戻す。
+ * 操作（callable）のときだけ確かめると、何も押さない画面は、無効になったあともライブの表示を見続けられる。
+ * 自分の情報の取得（me）は1件の読み取りだけ。タブに戻ったときにも確かめる
+ */
+function useSessionWatch(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const check = () => {
+      fetchIdentity().catch((e) => {
+        if (e instanceof ApiError && (e.reason === 'sessionExpired' || e.reason === 'forbidden')) void signOut(c.auth);
+      });
+    };
+    const timer = setInterval(check, SESSION_WATCH_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [active]);
 }
 
 function useIdleLogout(active: boolean) {

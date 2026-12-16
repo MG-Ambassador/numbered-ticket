@@ -318,7 +318,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
   return (
     <Card title="CSV でまとめて取り込む">
       <p className="small p">
-        1行目は <code>{CSV_HEADER}</code>。<code>id</code> が空の行は新しい枠、ID があれば既存の枠を直します（担当・上限・停止はそのまま）。タグは空白・読点・セミコロンで区切ります。1回 50 行まで。
+        1行目は <code>{CSV_HEADER}</code>。<code>id</code> が空の行は新しい枠、ID があれば既存の枠を直します（担当・上限・停止はそのまま）。タグは空白・読点・セミコロンで区切ります。1回 50 行まで。エラーの行番号は、見出しの次の行を1行目と数えます。
       </p>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <label className="btn2" style={{ cursor: 'pointer' }}>
@@ -338,7 +338,7 @@ function CsvImport({ session, eid, students }: { session: AdminSession; eid: str
           今の枠を書き出す
         </button>
       </div>
-      <textarea className="ta" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={`${CSV_HEADER}\n,ゆい,国際学部 4年,カナダに留学しました。,留学 総合型選抜,A-1,0`} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 14 }} />
+      <textarea className="ta" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={`${CSV_HEADER}\n,ゆい,国際学部 4年,カナダに留学しました。,留学 総合型選抜,A-1,0`} style={{ fontFamily: 'ui-monospace, monospace' }} />
       {result && (
         <Notice kind={result.ok ? 'ok' : 'danger'} icon={result.ok ? 'check' : 'alert'}>
           {result.text}

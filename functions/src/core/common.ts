@@ -1,9 +1,9 @@
 import { Timestamp, type DocumentReference, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { ACTIVE_TICKET_STATES, TTL_AFTER_CLOSE_HOURS, type EventDoc, type TicketState } from '@nt/shared';
+import { ACTIVE_TICKET_STATES, SLOT_ID_PATTERN, TTL_AFTER_CLOSE_HOURS, type EventDoc, type TicketState } from '@nt/shared';
 import { fail } from './errors.js';
 
-export const SLOT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const SLOT_ID = SLOT_ID_PATTERN;
 export const TICKET_ID = /^[A-Za-z0-9]{1,64}$/;
 /** 教員のブース番号（例: S-1） */
 export const BOOTH = /^[0-9A-Za-z-]{1,16}$/;
@@ -18,6 +18,26 @@ export function adminBoothsOf(slot: { kind: string; adminBooths?: string[] }): s
 /** TTL（expireAt）。閉場＋TTL_AFTER_CLOSE_HOURS */
 export function expireAtFor(event: EventDoc): Timestamp {
   return Timestamp.fromMillis(event.closesAt.toMillis() + TTL_AFTER_CLOSE_HOURS * 3600_000);
+}
+
+/** expireAt を持つ、イベント配下のサブコレクション（firestore.indexes.json の TTL と同じ） */
+const TTL_COLLECTIONS = ['visitors', 'staff', 'tickets', 'auditLog'] as const;
+
+/**
+ * 閉場時刻が変わったとき、すでにある来場者・スタッフ・整理券・記録の期限（expireAt）を、新しい閉場時刻から付け直す。
+ * 付け直さないと、閉場時刻を延ばした（開場中の延長・再開を含む）あと、古い期限で開催中に消えてしまう。
+ * 400件ずつのバッチ。トランザクションの外で、閉場時刻の変更が済んだあとに呼ぶ
+ */
+export async function refreshExpireAt(db: Firestore, eid: string, event: EventDoc): Promise<void> {
+  const expireAt = expireAtFor(event);
+  for (const c of TTL_COLLECTIONS) {
+    const docs = (await db.collection(`events/${eid}/${c}`).select().get()).docs;
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = db.batch();
+      for (const d of docs.slice(i, i + 400)) batch.update(d.ref, { expireAt });
+      await batch.commit();
+    }
+  }
 }
 
 export async function getOrFail<T>(tx: Transaction, ref: DocumentReference): Promise<T> {
@@ -36,10 +56,13 @@ export function ticketIdOf(req: { ticketId?: unknown } | null | undefined): stri
   return id;
 }
 
-/** 区切りのハイフン・空白を取り除き、digits 桁の数字なら返す */
+/**
+ * 区切りのハイフン・空白を取り除き、digits 桁の数字なら返す。
+ * 日本語キーボードの全角数字・全角ハイフン（０３８－４７１２）も、半角にそろえて受ける
+ */
 export function normalizeCode(raw: unknown, digits: number): string | null {
-  if (typeof raw !== 'string') return null;
-  const code = raw.replace(/[\s-]/g, '');
+  if (typeof raw !== 'string' || raw.length > 64) return null;
+  const code = raw.normalize('NFKC').replace(/[\s\-‐‑‒–—―−ー]/g, '');
   return new RegExp(`^\\d{${digits}}$`).test(code) ? code : null;
 }
 

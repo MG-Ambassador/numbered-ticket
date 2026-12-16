@@ -15,6 +15,7 @@ import {
 } from '@nt/shared';
 import { call, errorMessage } from '../lib/api';
 import { navigate, useDoc, useNow } from '../lib/hooks';
+import { clockJst } from '../lib/jst';
 import { Chip, Header, Icon, Loading, Logo, Notice, Switch } from '../ui';
 import type { VisitorContext } from './VisitorApp';
 
@@ -26,10 +27,7 @@ const SOUND_HELP = {
   mute: 'iPhone は本体左側の着信/消音スイッチを切り替えてください（オレンジ色が見えると消音中です）。アクションボタンの機種は、コントロールセンターから消音モードを切ってください。Android は音量ボタンを押し、表示されたベルのアイコンでマナーモードを切ってください。いまテストの音を鳴らしました。',
 } as const;
 
-function hhmm(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
+const hhmm = clockJst;
 
 /** 案内先（例: 学生相談 A-3 / 教員相談 ブース F-2） */
 function boothText(t: TicketDoc): string {

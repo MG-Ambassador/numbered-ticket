@@ -1,7 +1,7 @@
 // V-01 入場ゲート。QR の #code= は読み込んだ直後に URL から消す
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signInAnonymously } from 'firebase/auth';
-import { FUNCTION_NAMES, formatCode, formatDuration, type EnterEventRequest, type EnterEventResponse } from '@nt/shared';
+import { FUNCTION_NAMES, digitsOnly, formatCode, formatDuration, type EnterEventRequest, type EnterEventResponse } from '@nt/shared';
 import type { Clients } from '../firebase';
 import { call, toApiError } from '../lib/api';
 import { useNow } from '../lib/hooks';
@@ -110,7 +110,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
           placeholder="000-0000"
           maxLength={8}
           value={formatCode(code)}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 7))}
+          onChange={(e) => setCode(digitsOnly(e.target.value).slice(0, 7))}
           aria-invalid={error ? true : undefined}
           aria-describedby="v-code-help"
           disabled={locked}

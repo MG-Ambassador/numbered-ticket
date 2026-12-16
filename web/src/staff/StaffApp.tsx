@@ -5,6 +5,7 @@ import { collection, orderBy, query } from 'firebase/firestore';
 import {
   FUNCTION_NAMES,
   formatDuration,
+  digitsOnly,
   formatStaffCode,
   paths,
   type ClaimSlotRequest,
@@ -135,7 +136,7 @@ function Login() {
             placeholder="0000-0000"
             maxLength={9}
             value={formatStaffCode(code)}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+            onChange={(e) => setCode(digitsOnly(e.target.value).slice(0, 8))}
             disabled={locked}
           />
         </div>
