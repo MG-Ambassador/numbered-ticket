@@ -1,5 +1,4 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { browserSessionPersistence, connectAuthEmulator, getAuth, initializeAuth, type Auth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLocalCache, type Firestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
@@ -30,9 +29,6 @@ export interface Clients {
   functions: Functions;
 }
 
-/** App Check（reCAPTCHA Enterprise）のサイトキー。未設定なら App Check を使わない（Emulator・強制前） */
-const appCheckSiteKey: string | undefined = import.meta.env.VITE_APPCHECK_SITE_KEY || undefined;
-
 const cache = new Map<Surface, Clients>();
 
 export function clients(surface: Surface): Clients {
@@ -41,10 +37,8 @@ export function clients(surface: Surface): Clients {
   // 開発中のホットリロードでこのモジュールが読み直されたときは、作ってあるアプリをそのまま使う
   const existing = getApps().find((a) => a.name === surface);
   const app = existing ?? initializeApp(firebaseConfig, surface);
-  // App Check はほかのサービスより先に初期化する（最初の要求からトークンを付けるため）
-  if (!existing && !useEmulator && appCheckSiteKey) {
-    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
-  }
+  // App Check は使わない（2026-12-16 決定）。強制しないまま初期化すると、reCAPTCHA の読み込みと
+  // トークン交換（通信6本）で起動が遅くなるだけで、守る効果がなかった。docs/p4-integration.md の 2章
   // 管理者のログインは、タブを閉じると消える（質問箱の sessionStorage と同じ）。ほかの画面は従来どおり
   const auth = surface === 'admin' && !existing ? initializeAuth(app, { persistence: browserSessionPersistence }) : getAuth(app);
   // 設計書 4章「SDK はメモリキャッシュのみ」
