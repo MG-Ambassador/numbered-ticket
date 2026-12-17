@@ -32,6 +32,14 @@ input::-webkit-date-and-time-value { text-align: left; }
 .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .eyebrow { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.16em; color: var(--p-ink-soft); }
 .logo-img { display: block; max-width: 100%; }
+/* このシステムの名前「ふだまる」（ui.tsx の FudamaruMark・Brand）。大学のロゴとは離して置く */
+.fudamaru-mark { display: block; flex: none; color: var(--p-ink); }
+.brand { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.brand-name { font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: 0.08em; color: var(--p-ink); white-space: nowrap; }
+/* 読み込み中: 札の穴に光が静かに灯る（点滅させない。2.4秒でゆっくり満ち引き） */
+.fudamaru-wait .fudamaru-light { transform-box: fill-box; transform-origin: center; animation: fudamaru-glow 2.4s ease-in-out infinite; }
+@keyframes fudamaru-glow { 0%, 100% { transform: scale(0.35); } 50% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .fudamaru-wait .fudamaru-light { animation: none; } }
 .door-ring { margin-bottom: 16px; }
 .t1 { margin: 0; font-size: 26px; line-height: 38px; font-weight: 500; letter-spacing: 0.04em; }
 .t2 { margin: 0; font-size: 20px; line-height: 30px; font-weight: 500; letter-spacing: 0.03em; }

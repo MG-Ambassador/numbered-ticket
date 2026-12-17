@@ -89,6 +89,7 @@ export function Switch({ label, checked, onChange, disabled }: { label: string; 
 export function Loading({ text = '読み込んでいます' }: { text?: string }) {
   return (
     <div className="loading" role="status">
+      <FudamaruMark size={48} className="fudamaru-wait" />
       <span className="hl">{text}</span>
       <span className="small">そのまま少しお待ちください。</span>
     </div>
@@ -111,11 +112,43 @@ export function Logo({ variant = 'symbol', tone = 'ink', height = 24, className 
   return <img className={className ? `logo-img ${className}` : 'logo-img'} src={`${import.meta.env.BASE_URL}brand/mg-${variant}${tone === 'white' ? '-white' : ''}.svg`} alt={alt} height={height} style={{ height, width: 'auto', flex: 'none' }} />;
 }
 
+/**
+ * このシステムの名前「ふだまる」のシンボル（番号札にアーチと光の窓）。public/fudamaru の SVG と同じ形。
+ * size は高さ（幅はその 36/51）。本体は currentColor（墨。濃い面の上では白）、穴の光は季節の光（--p-light）。高さ 32px 未満は2本の線を外した小サイズ形にする。
+ * 大学のロゴとは重ねず、離して置く。
+ */
+export function FudamaruMark({ size = 24, className }: { size?: number; className?: string }) {
+  const small = size < 32;
+  const r = small ? 6 : 7;
+  const d =
+    `M14 60V27A18 18 0 0 1 50 27V60ZM${32 + r} 24A${r} ${r} 0 1 0 ${32 - r} 24A${r} ${r} 0 1 0 ${32 + r} 24Z` +
+    (small ? '' : 'M22 38h20v4.5H22ZM22 47h13v4.5H22Z');
+  return (
+    <svg className={className ? `fudamaru-mark ${className}` : 'fudamaru-mark'} width={Math.round((size * 36) / 51)} height={size} viewBox="14 9 36 51" aria-hidden="true" focusable="false">
+      <path fill="currentColor" fillRule="evenodd" d={d} />
+      <circle className="fudamaru-light" cx="32" cy="24" r={small ? 3.5 : 4} style={{ fill: 'var(--p-light)' }} />
+    </svg>
+  );
+}
+
+/** シンボルと名前を横に並べたもの（ヘッダー用） */
+export function Brand() {
+  return (
+    <span className="brand">
+      <FudamaruMark size={22} />
+      <span className="brand-name">ふだまる</span>
+    </span>
+  );
+}
+
 export function Header({ eyebrow }: { eyebrow: string }) {
   return (
-    <div className="between">
+    <div className="col" style={{ gap: 8 }}>
+      <div className="between">
+        <Brand />
+        <Logo variant="symbol" />
+      </div>
       <span className="eyebrow">{eyebrow}</span>
-      <Logo variant="symbol" />
     </div>
   );
 }
