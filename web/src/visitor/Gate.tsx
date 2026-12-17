@@ -83,9 +83,9 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
 
   return (
     <main className="page" style={{ alignItems: 'center', gap: 22, paddingTop: 36 }}>
-      <div className="between" style={{ alignSelf: 'stretch', alignItems: 'flex-start' }}>
-        <Logo variant="lockup-3line" height={56} />
-        <Brand />
+      <div className="between" style={{ alignSelf: 'stretch' }}>
+        <Logo variant="lockup-2line" height={30} />
+        <Brand size="lg" />
       </div>
       <div className="arch" aria-hidden="true">
         <svg width="120" height="128" viewBox="0 0 140 150" fill="none" stroke="#232121" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

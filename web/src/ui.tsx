@@ -131,11 +131,11 @@ export function FudamaruMark({ size = 24, className }: { size?: number; classNam
   );
 }
 
-/** シンボルと名前を横に並べたもの（ヘッダー用） */
-export function Brand() {
+/** シンボルと名前を横に並べたもの。ヘッダーは md、入場ゲートは大学の二行ロゴと釣り合う lg */
+export function Brand({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return (
-    <span className="brand">
-      <FudamaruMark size={22} />
+    <span className={size === 'lg' ? 'brand brand-lg' : 'brand'}>
+      <FudamaruMark size={size === 'lg' ? 26 : 22} />
       <span className="brand-name">ふだまる</span>
     </span>
   );

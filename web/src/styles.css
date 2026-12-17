@@ -36,6 +36,7 @@ input::-webkit-date-and-time-value { text-align: left; }
 .fudamaru-mark { display: block; flex: none; color: var(--p-ink); }
 .brand { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 .brand-name { font-size: 17px; line-height: 24px; font-weight: 500; letter-spacing: 0.08em; color: var(--p-ink); white-space: nowrap; }
+.brand-lg .brand-name { font-size: 19px; line-height: 26px; }
 /* 読み込み中: 札の穴に光が静かに灯る（点滅させない。2.4秒でゆっくり満ち引き） */
 .fudamaru-wait .fudamaru-light { transform-box: fill-box; transform-origin: center; animation: fudamaru-glow 2.4s ease-in-out infinite; }
 @keyframes fudamaru-glow { 0%, 100% { transform: scale(0.35); } 50% { transform: scale(1); } }
