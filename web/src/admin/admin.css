@@ -64,27 +64,44 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm .loading { min-height: 30dvh; }
 
 /* ---- ナビゲーション（840px 以上: 展開レール／600〜839: 96px のレール／600 未満: 下部バー） ---- */
-.adm .rail { position: sticky; top: 0; height: 100svh; padding: 24px 12px; background: var(--sunk); display: flex; flex-direction: column; gap: 4px; overflow: auto; }
-.adm .brand { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; padding: 12px 16px 16px; }
-.adm .brand .logo-narrow { display: none; }
-.adm .brand .tx { width: 100%; }
-.adm .brand .tx { overflow: hidden; }
+.adm { --nav-on: light-dark(color-mix(in srgb, var(--acc) 58%, #fdfcf9), #3a3826); --on-nav-on: light-dark(#232121, #e6e4c4); }
+.adm .rail { position: sticky; top: 0; height: 100svh; padding: 28px 16px 16px; background: var(--bg); border-right: 1px solid var(--rule); display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+/* ロゴの印＋名前（2行） */
+.adm .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 28px; }
+.adm .brand .tx { overflow: hidden; display: grid; gap: 2px; }
 .adm .brand .tx > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm .grp { padding: 16px 16px 4px; color: var(--soft); }
-.adm .nv { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; border-radius: 28px; text-decoration: none; color: var(--soft); transition: background-color var(--ef) var(--sp-fx), border-radius var(--tf) var(--sp-fast); }
+.adm .brand .bn { font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: .04em; }
+.adm .brand .bs { font-size: 12px; line-height: 16px; color: var(--soft); letter-spacing: .08em; }
+/* 新しいファイル（黄色の大きな角丸。押すと角丸が一段小さくなる） */
+.adm .newbtn { all: unset; box-sizing: border-box; cursor: pointer; align-self: flex-start; display: inline-flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 24px 0 20px; margin: 0 0 20px 4px; border-radius: 16px; background: var(--acc); color: var(--on-acc); font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: .06em; box-shadow: 0 2px 6px rgb(0 0 0 / .14); transition: border-radius var(--tf) var(--sp-fast), box-shadow var(--ef) var(--sp-fx), filter var(--ef) var(--sp-fx); }
+.adm .newbtn:hover { filter: brightness(1.04); box-shadow: 0 4px 10px rgb(0 0 0 / .18); }
+.adm .newbtn:active { border-radius: 12px; }
+.adm .newbtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* 項目（見出しなし。今の画面は黄色の丸い帯） */
+.adm .nvs { display: flex; flex-direction: column; gap: 8px; }
+.adm .nv { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 0 20px; border-radius: 32px; text-decoration: none; color: var(--soft); transition: background-color var(--ef) var(--sp-fx), border-radius var(--tf) var(--sp-fast); }
 .adm .nv:hover { background: var(--hi); color: var(--ink); }
-.adm .nv[aria-current="page"] { background: var(--sec); color: var(--on-sec); }
+.adm .nv[aria-current="page"] { background: var(--nav-on); color: var(--on-nav-on); }
 .adm .nv:active { border-radius: 16px; }
-.adm .nv .lbl { font-size: 14px; line-height: 20px; font-weight: 600; }
+.adm .nv .lbl { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .06em; }
+.adm .nv[aria-current="page"] .lbl { font-weight: 700; }
 .adm .nv .lbl-s { display: none; }
 .adm .nv .badge { margin-left: auto; background: var(--bad); color: #fff; border-radius: 9999px; padding: 0 8px; font-size: 11px; line-height: 16px; font-weight: 600; }
-.adm .who { margin-top: auto; display: flex; gap: 12px; align-items: center; padding: 16px 12px 0; flex-wrap: wrap; }
+/* ログイン中の人（押すとアカウントのメニュー） */
 .adm .av { width: 40px; height: 40px; border-radius: 9999px; background: var(--sec); color: var(--on-sec); display: grid; place-items: center; font-weight: 600; flex: none; }
-.adm .who .tx { flex: 1; overflow: hidden; }
+.adm .who { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--rule); }
+.adm .who .me { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 8px 12px; border-radius: 16px; transition: background-color var(--ef) var(--sp-fx); }
+.adm .who .me:hover, .adm .who .me[aria-current="page"] { background: var(--hi); }
+.adm .who .me:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.adm .who .av { width: 44px; height: 44px; background: var(--ink); color: var(--bg); font-size: 15px; }
+.adm .who .tx { flex: 1; overflow: hidden; display: grid; }
 .adm .who .tx > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.adm .who .out { all: unset; box-sizing: border-box; cursor: pointer; min-height: 48px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: 24px; color: var(--soft); font-size: 12px; line-height: 16px; font-weight: 600; flex-basis: 100%; transition: background-color var(--ef) var(--sp-fx); }
-.adm .who .out:hover { background: var(--hi); color: var(--ink); }
-.adm .who .out:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.adm .who .ll { font-size: 15px; line-height: 22px; font-weight: 700; }
+/* アカウントのメニュー（下から出る） */
+.adm .scrim.acct { align-items: flex-end; padding-bottom: 0; }
+.adm .scrim.acct .sheet { border-radius: 28px 28px 0 0; padding: 24px 28px 32px; max-width: 560px; }
+.adm .acct-ops { display: grid; gap: 12px; }
+.adm .acct-ops .btn { width: 100%; min-height: 56px; letter-spacing: .08em; }
 .adm .only-phone { display: none; }
 
 /* ---- 本文 ---- */
@@ -356,18 +373,18 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
   .adm .split.recs { grid-template-columns: minmax(0, 1fr); }
   .adm { grid-template-columns: 96px minmax(0, 1fr); }
   .adm .rail { padding: 16px 0; align-items: center; }
-  .adm .brand { padding: 8px 0 16px; align-items: center; }
-  .adm .brand .logo-wide { display: none; }
-  .adm .brand .logo-narrow { display: block; }
-  .adm .brand .tx, .adm .grp, .adm .who .tx, .adm .nv .badge { display: none; }
+  .adm .brand { padding: 8px 0 16px; justify-content: center; }
+  .adm .brand .tx, .adm .who .tx, .adm .nv .badge, .adm .newbtn .lbl { display: none; }
+  .adm .newbtn { align-self: center; min-height: 56px; width: 56px; padding: 0; justify-content: center; margin: 0 0 12px; }
+  .adm .nvs { align-items: center; gap: 4px; }
   .adm .nv { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; width: 80px; padding: 4px 0; background: none !important; border-radius: 16px; }
   .adm .nv svg { width: 56px; height: 32px; padding: 4px 16px; border-radius: 16px; box-sizing: border-box; transition: background-color var(--ef) var(--sp-fx); }
   .adm .nv[aria-current="page"] { color: var(--ink); }
-  .adm .nv[aria-current="page"] svg { background: var(--sec); }
+  .adm .nv[aria-current="page"] svg { background: var(--nav-on); }
   .adm .nv .lbl { display: none; }
   .adm .nv .lbl-s { display: inline; font-size: 12px; line-height: 16px; font-weight: 600; }
-  .adm .who { padding: 16px 0 0; justify-content: center; }
-  .adm .who .out { flex-basis: auto; justify-content: center; }
+  .adm .who { padding: 12px 0 0; width: 72px; display: flex; justify-content: center; }
+  .adm .who .me { width: auto; padding: 8px; justify-content: center; }
   .adm main { padding: 24px 24px 48px; }
   .adm .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm .hero { grid-template-columns: minmax(0, 1fr); }
@@ -380,8 +397,10 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 @media (max-width: 599px) {
   .adm { grid-template-columns: minmax(0, 1fr); }
   .adm .rail { position: fixed; z-index: 10; top: auto; bottom: 0; left: 0; right: 0; height: auto; flex-direction: row; justify-content: space-around; padding: 0 0 env(safe-area-inset-bottom, 0px); overflow: visible; box-shadow: 0 -1px 0 var(--rule); }
-  .adm .brand, .adm .who, .adm .desk-only { display: none; }
+  .adm .brand, .adm .who, .adm .newbtn, .adm .desk-only { display: none; }
   .adm .only-phone { display: flex; }
+  .adm .nvs { display: contents; }
+  .adm .rail { border-right: 0; background: var(--sunk); }
   .adm .nv { min-height: 64px; width: auto; flex: 1; }
   .adm main { padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(96px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .adm .hero { padding: 24px; }
