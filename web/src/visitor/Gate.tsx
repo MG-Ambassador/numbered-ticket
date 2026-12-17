@@ -5,7 +5,7 @@ import { FUNCTION_NAMES, digitsOnly, formatCode, formatDuration, type EnterEvent
 import type { Clients } from '../firebase';
 import { call, toApiError } from '../lib/api';
 import { useNow } from '../lib/hooks';
-import { Icon, Logo, Notice } from '../ui';
+import { Brand, FudamaruMark, Icon, Logo, Notice } from '../ui';
 
 /** URL の #code= を取り出して消す（履歴にも残さない） */
 function takeCodeFromHash(): string | null {
@@ -72,6 +72,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
     return (
       <main className="page">
         <div className="loading" role="status">
+          <FudamaruMark size={48} className="fudamaru-wait" />
           <span className="eyebrow">ENTRY</span>
           <span className="hl">確認しています</span>
           <span className="small">そのまま少しお待ちください。</span>
@@ -82,8 +83,9 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
 
   return (
     <main className="page" style={{ alignItems: 'center', gap: 22, paddingTop: 36 }}>
-      <div style={{ alignSelf: 'flex-start' }}>
-        <Logo variant="lockup-3line" height={56} />
+      <div className="between" style={{ alignSelf: 'stretch' }}>
+        <Logo variant="lockup-2line" height={30} />
+        <Brand size="lg" />
       </div>
       <div className="arch" aria-hidden="true">
         <svg width="120" height="128" viewBox="0 0 140 150" fill="none" stroke="#232121" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">

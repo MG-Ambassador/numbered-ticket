@@ -1,6 +1,6 @@
-# オープンキャンパス個別相談 整理券システム
+# ふだまる — オープンキャンパス個別相談 整理券システム
 
-設計書: [docs/](docs/) ／ P0 の進み具合: [docs/p0-checklist.md](docs/p0-checklist.md) ／ P1 データモデル・ルール: [docs/p1-data-model.md](docs/p1-data-model.md) ／ P2 関数: [docs/p2-functions.md](docs/p2-functions.md) ／ P4 結合・負荷テスト・デプロイ: [docs/p4-integration.md](docs/p4-integration.md)
+設計書: [docs/](docs/) ／ 名前とシンボル: [docs/brand-fudamaru.md](docs/brand-fudamaru.md) ／ P0 の進み具合: [docs/p0-checklist.md](docs/p0-checklist.md) ／ P1 データモデル・ルール: [docs/p1-data-model.md](docs/p1-data-model.md) ／ P2 関数: [docs/p2-functions.md](docs/p2-functions.md) ／ P4 結合・負荷テスト・デプロイ: [docs/p4-integration.md](docs/p4-integration.md)
 
 ## 構成
 
