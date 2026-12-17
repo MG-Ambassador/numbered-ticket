@@ -1,6 +1,7 @@
 // 来場者・スタッフで共通の小さな部品（docs/mockup.html と同じ見た目）
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { BOARD_STATUS_LABELS, type BoardSlot, type BoardStatus } from '@nt/shared';
+import { LOGOTYPE, LOGOTYPE_DIGITS } from './fudamaru-logotype';
 
 const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -131,21 +132,59 @@ export function FudamaruMark({ size = 24, className }: { size?: number; classNam
   );
 }
 
-/** シンボルと名前を横に並べたもの。ヘッダーは md、入場ゲートは大学の二行ロゴと釣り合う lg */
-export function Brand({ size = 'md' }: { size?: 'md' | 'lg' }) {
+/**
+ * 「ふだまる」のロゴタイプ（半券つき）。丸ゴシックの名前を札に収め、切り取り線の先の半券に番号と光の窓を置く。
+ * height は高さ（幅はその約 4.4 倍）。40px 未満は枠と点を太くした小サイズ形に自動で切り替える。
+ * num を渡すと半券の番号をその数字にする（整理券の画面で本当の番号を見せる）。渡さないときは基本形の「01」。
+ * tone="ink" は紙の地の上（墨。半券は墨で塗り、番号と光の窓を抜く）、tone="white" は墨の地の上（半券は地の墨のまま）。
+ * 光は --p-light（季節の光）で、必ず墨の上に置く。シンボル（FudamaruMark）と横に並べない。
+ */
+export function Logotype({ height = 28, num, tone = 'ink', className }: { height?: number; num?: number | string; tone?: 'ink' | 'white'; className?: string }) {
+  const maskId = `fudamaru-lt-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const f = height < 40 ? LOGOTYPE.small : LOGOTYPE.standard;
+  const text = (num === undefined ? '01' : String(num).padStart(2, '0')).replace(/[^0-9]/g, '');
+  const glyphs = [...text].flatMap((c) => LOGOTYPE_DIGITS[c] ?? []);
+  const raw = glyphs.reduce((w, g) => w + g.adv, 0);
+  const sc = Math.min(f.num.scale, f.num.maxW / raw);
+  let x = f.num.cx - (raw * sc) / 2 - 12 * sc;
+  const y = f.num.cy + (711 * sc) / 2;
+  const digits = glyphs.map((g, i) => {
+    const el = <path key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sc.toFixed(4)} ${(-sc).toFixed(4)})`} d={g.d} />;
+    x += g.adv * sc;
+    return el;
+  });
+  const label = num === undefined ? 'ふだまる' : `ふだまる 整理券 No.${text}`;
+  const light = <circle className="fudamaru-light" cx={f.light.cx} cy={f.light.cy} r={f.light.r} style={{ fill: 'var(--p-light)' }} />;
   return (
-    <span className={size === 'lg' ? 'brand brand-lg' : 'brand'}>
-      <FudamaruMark size={size === 'lg' ? 26 : 22} />
-      <span className="brand-name">ふだまる</span>
-    </span>
+    <svg className={className ? `fudamaru-logotype ${className}` : 'fudamaru-logotype'} data-tone={tone} width={Math.round((height * f.w) / f.h)} height={height} viewBox={`0 0 ${f.w} ${f.h}`} role="img" aria-label={label}>
+      <path fill="currentColor" d={f.base} />
+      {tone === 'ink' ? (
+        <>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={f.w} height={f.h}>
+            <rect width={f.w} height={f.h} fill="#fff" />
+            <g fill="#000">{digits}</g>
+            <circle cx={f.light.cx} cy={f.light.cy} r={f.light.r} fill="#000" />
+          </mask>
+          <path fill="currentColor" d={f.stub} mask={`url(#${maskId})`} />
+        </>
+      ) : (
+        <g fill="currentColor">{digits}</g>
+      )}
+      {light}
+    </svg>
   );
 }
 
-export function Header({ eyebrow }: { eyebrow: string }) {
+/** 画面の上に置く「ふだまる」。ヘッダーは md（28px）、入場ゲートは大学の二行ロゴと高さをそろえた lg（30px）。num は半券の番号 */
+export function Brand({ size = 'md', num }: { size?: 'md' | 'lg'; num?: number }) {
+  return <Logotype height={size === 'lg' ? 30 : 28} num={num} className="brand" />;
+}
+
+export function Header({ eyebrow, num }: { eyebrow: string; num?: number }) {
   return (
     <div className="col" style={{ gap: 8 }}>
       <div className="between">
-        <Brand />
+        <Brand num={num} />
         <Logo variant="symbol" />
       </div>
       <span className="eyebrow">{eyebrow}</span>

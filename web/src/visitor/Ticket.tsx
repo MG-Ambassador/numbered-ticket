@@ -125,7 +125,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
 
   return (
     <main className="page">
-      <Header eyebrow="整理券 · YOUR TICKET" />
+      <Header eyebrow="整理券 · YOUR TICKET" num={t.number} />
       <div className={`card hero${t.state === 'skipped' ? ' on-hold' : ''}`}>
         {t.state === 'skipped' && (
           <div className={`hold-band${urgent ? ' urgent' : ''}`} role="timer" aria-label="保留の残り時間">
