@@ -35,7 +35,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   purged: '終了',
 };
 
-export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
+export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'accounts' | 'more';
 /** 画面を移る（sub は中のチップ。省略すると今の画面なら今のまま、違う画面なら先頭） */
 export type GoFn = (page: PageId, sub?: string) => void;
 
@@ -75,17 +75,18 @@ const PAGES: PageDef[] = [
       { id: 'event', label: '開場・相談の設定', need: 'event.manage' },
       { id: 'students', label: '学生の枠', need: 'event.manage' },
       { id: 'faculty', label: '教員相談の紹介', need: 'event.manage' },
+      /** 入場コード・スタッフコード（イベント設定の中の1項目） */
+      { id: 'codes', label: 'コード', need: 'codes.manage' },
     ],
   },
-  { id: 'codes', label: 'コード', short: 'コード', icon: 'key', group: '事前の準備', need: 'codes.manage' },
   { id: 'accounts', label: 'アカウント', short: '管理', icon: 'ppl', group: '管理', need: 'accounts.manage' },
   /** 600px 未満の下部バーの「その他」。設定・コード・アカウントへのリンク一覧（レールには出さない） */
   { id: 'more', label: 'その他', short: 'その他', icon: 'more', group: '' },
 ];
-const MORE_TARGETS: PageId[] = ['settings', 'codes', 'accounts'];
+const MORE_TARGETS: PageId[] = ['settings', 'accounts'];
 
-/** 旧い hash（#today #slots #stats）の読み替え */
-const LEGACY_HASH: Record<string, [PageId, string?]> = { today: ['dashboard'], slots: ['settings', 'students'], stats: ['records', 'stats'] };
+/** 旧い hash（#today #slots #stats #codes）の読み替え */
+const LEGACY_HASH: Record<string, [PageId, string?]> = { today: ['dashboard'], slots: ['settings', 'students'], stats: ['records', 'stats'], codes: ['settings', 'codes'] };
 
 const visibleSubs = (p: PageDef, can: (x: Permission) => boolean) => (p.subs ?? []).filter((s) => can(s.need));
 const pageVisible = (p: PageDef, can: (x: Permission) => boolean): boolean =>
@@ -492,9 +493,9 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                       </Card>
                     )}
                     {(settingsSub === 'students' || settingsSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={settingsSub} addTick={addTick} />}
+                    {settingsSub === 'codes' && live && <Codes session={session} event={current} />}
                   </>
                 )}
-                {pageId === 'codes' && live && <Codes session={session} event={current} />}
               </>
             ) : (
               events.status === 'ok' && <p className="p">ファイル（イベント）がありません。「新しいファイル」から始めてください。</p>
@@ -635,7 +636,7 @@ function AccountSheet({ session, onClose, onSignOut, onManage }: { session: Admi
 
 function MorePage({ session, onSignOut, go }: { session: AdminSession; onSignOut: () => void; go: GoFn }) {
   const items = PAGES.filter((p) => MORE_TARGETS.includes(p.id) && pageVisible(p, session.can));
-  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠', codes: '入場コードとスタッフコード', accounts: '運営アカウントとロール' };
+  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠、コード', accounts: '運営アカウントとロール' };
   const groups = [...new Set(items.map((p) => p.group))];
   return (
     <div className="more">

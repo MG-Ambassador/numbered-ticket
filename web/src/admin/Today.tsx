@@ -27,7 +27,7 @@ import { formatClock, formatJst } from './time';
 import { usePhone } from './usePhone';
 
 const WARNING_TEXT: Record<DashboardResponse['warnings'][number], string> = {
-  issueSpike: '発券が急に増えています。入場コードが会場の外に広まっていないか確かめてください（「コード」で再発行できます）。',
+  issueSpike: '発券が急に増えています。入場コードが会場の外に広まっていないか確かめてください（「イベント設定」の「コード」で再発行できます）。',
   staffCodeFailures: 'スタッフコードの入力の失敗が増えています。',
   entryCodeFailures: '入場コードの入力の失敗が増えています。',
 };
@@ -162,7 +162,7 @@ export function Today({
       detail: WARNING_TEXT[w],
       ops:
         w === 'issueSpike' && session.can('codes.manage') ? (
-          <button className="btn out" onClick={() => onGo?.('codes')}>
+          <button className="btn out" onClick={() => onGo?.('settings', 'codes')}>
             コードを開く
           </button>
         ) : null,
