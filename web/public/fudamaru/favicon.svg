@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 <title>ふだまる</title>
-<style>.b{fill:#232121}.l{fill:#e6e67a}@media (prefers-color-scheme:dark){.b{fill:#fdfcf9}}</style>
-<path class="b" fill-rule="evenodd" d="M12 60V24A20 20 0 0 1 52 24V60ZM40 24A8 8 0 1 0 24 24A8 8 0 1 0 40 24Z"/>
-<circle class="l" cx="32" cy="24" r="8"/>
+<style>.b{fill:#232121}.n{fill:#fdfcf9}.h{fill:#232121}.l{fill:#e6e67a}@media (prefers-color-scheme:dark){.b{fill:#fdfcf9}.n{fill:#232121}}</style>
+<path class="b" d="M0 5.5A5.5 5.5 0 0 0 5.5 0H27.5A4.5 4.5 0 0 1 32 4.5V27.5A4.5 4.5 0 0 1 27.5 32H5.5A5.5 5.5 0 0 0 0 26.5Z"/>
+<circle class="h" cx="18.6" cy="8.6" r="4.6"/><circle class="l" cx="18.6" cy="8.6" r="3.6"/>
+<g class="n"><path transform="translate(10.45 27.60) scale(0.01744 -0.01744)" d="M252 -10Q172 -10 127.0 30.0Q82 70 63.5 150.0Q45 230 45 350Q45 470 63.5 550.5Q82 631 127.0 671.0Q172 711 252 711Q332 711 376.5 671.0Q421 631 439.5 550.5Q458 470 458 350Q458 230 439.5 150.0Q421 70 376.5 30.0Q332 -10 252 -10ZM252 92Q289 92 310.5 115.5Q332 139 342.0 195.0Q352 251 352 350Q352 450 342.0 506.0Q332 562 310.5 585.5Q289 609 252 609Q215 609 193.0 585.5Q171 562 161.5 506.0Q152 450 152 350Q152 251 161.5 195.0Q171 139 193.0 115.5Q215 92 252 92Z"/><path transform="translate(19.20 27.60) scale(0.01744 -0.01744)" d="M235 0Q181 0 181 59V564L109 517Q59 483 31 529Q2 575 52 606L172 681Q190 692 207.0 696.5Q224 701 246 701Q288 701 288 642V59Q288 0 235 0Z"/></g>
 </svg>
