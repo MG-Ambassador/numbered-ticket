@@ -1,8 +1,11 @@
-// 管理画面の枠組み: 左のサイドバー（ブランド・イベント選択・グループ別の項目・ログイン中の人）と、右の本文（見出し・各画面）
+// 管理画面の枠組み: 左のサイドバー（ロゴ・新しいファイル・項目・ログイン中の人＝アカウントのメニュー）と、右の本文（見出し・各画面）
 // 開いている画面は URL の hash に残す（#dashboard など）。再読み込み・戻る/進むでも同じ画面に戻る
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { signInWithCustomToken } from 'firebase/auth';
 import { collection, orderBy, query } from 'firebase/firestore';
-import { ROLE_LABELS, ROLE_LEVELS, eventHasFaculty, eventHasStudents, type EventDoc, type EventState, type Permission } from '@nt/shared';
+import { PASSWORD_MIN_LENGTH, ROLE_LABELS, ROLE_LEVELS, eventHasFaculty, eventHasStudents, passwordValid, type EventDoc, type EventState, type OperatorLoginResponse, type Permission } from '@nt/shared';
+import { clients } from '../firebase';
+import { errorMessage } from '../lib/api';
 import { useNow, useQuery } from '../lib/hooks';
 import { Loading, Logo, Notice } from '../ui';
 import './admin.css';
@@ -32,7 +35,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   purged: '終了',
 };
 
-export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
+export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'accounts' | 'more';
 /** 画面を移る（sub は中のチップ。省略すると今の画面なら今のまま、違う画面なら先頭） */
 export type GoFn = (page: PageId, sub?: string) => void;
 
@@ -72,17 +75,18 @@ const PAGES: PageDef[] = [
       { id: 'event', label: '開場・相談の設定', need: 'event.manage' },
       { id: 'students', label: '学生の枠', need: 'event.manage' },
       { id: 'faculty', label: '教員相談の紹介', need: 'event.manage' },
+      /** 入場コード・スタッフコード（イベント設定の中の1項目） */
+      { id: 'codes', label: 'コード', need: 'codes.manage' },
     ],
   },
-  { id: 'codes', label: 'コード', short: 'コード', icon: 'key', group: '事前の準備', need: 'codes.manage' },
   { id: 'accounts', label: 'アカウント', short: '管理', icon: 'ppl', group: '管理', need: 'accounts.manage' },
   /** 600px 未満の下部バーの「その他」。設定・コード・アカウントへのリンク一覧（レールには出さない） */
   { id: 'more', label: 'その他', short: 'その他', icon: 'more', group: '' },
 ];
-const MORE_TARGETS: PageId[] = ['settings', 'codes', 'accounts'];
+const MORE_TARGETS: PageId[] = ['settings', 'accounts'];
 
-/** 旧い hash（#today #slots #stats）の読み替え */
-const LEGACY_HASH: Record<string, [PageId, string?]> = { today: ['dashboard'], slots: ['settings', 'students'], stats: ['records', 'stats'] };
+/** 旧い hash（#today #slots #stats #codes）の読み替え */
+const LEGACY_HASH: Record<string, [PageId, string?]> = { today: ['dashboard'], slots: ['settings', 'students'], stats: ['records', 'stats'], codes: ['settings', 'codes'] };
 
 const visibleSubs = (p: PageDef, can: (x: Permission) => boolean) => (p.subs ?? []).filter((s) => can(s.need));
 const pageVisible = (p: PageDef, can: (x: Permission) => boolean): boolean =>
@@ -146,6 +150,8 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   const phone = usePhone();
   /** スマホ: 上のバーから開く「表示するファイル」のシート */
   const [evSheet, setEvSheet] = useState(false);
+  /** サイドバー下のログイン中の人から開く、アカウントのメニュー */
+  const [acctSheet, setAcctSheet] = useState(false);
 
   const route = resolveRoute(hash, session.can);
   const pageId = route?.page.id ?? null;
@@ -241,9 +247,14 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
       </a>
     );
   };
-  const groups = [...new Set(PAGES.filter((p) => p.group).map((p) => p.group))]
-    .map((g) => ({ name: g, pages: PAGES.filter((p) => p.group === g && pageVisible(p, session.can)) }))
-    .filter((g) => g.pages.length > 0);
+  /** サイドバーの項目（見出しなしで並べる）。アカウントは下のログイン中の人から開く */
+  const railPages = PAGES.filter((p) => p.group && p.id !== 'accounts' && pageVisible(p, session.can));
+  /** 新しいファイルを作る。Room に属さない画面（アカウント・その他）からはホームに移ってから作る */
+  const startCreate = () => {
+    setCreateFolder(null);
+    if (isAccounts || pageId === 'more') location.hash = routeHash('rooms');
+    setCreating(true);
+  };
   const morePage = PAGES.find((p) => p.id === 'more')!;
 
   // 設定の項目は、そのイベントにある種類だけ（学生の枠はブース型、教員相談の紹介は単一型。種類なしの既存イベントは両方）
@@ -259,50 +270,63 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
       <SnackProvider>
         <nav className="rail" aria-label="管理メニュー">
           <div className="brand">
-            <Logo variant="lockup-2line" height={40} className="logo-wide" />
-            <Logo variant="symbol" height={24} className="logo-narrow" />
+            <Logo variant="symbol" height={36} />
             <div className="tx">
-              <div className="tm">本部画面</div>
-              <div className="lm soft">{current?.title ?? '管理者 · ADMIN'}</div>
+              <div className="bn">個別相談 整理券</div>
+              <div className="bs">本部画面</div>
             </div>
           </div>
 
-          {groups.map((g) => (
-            <div key={g.name} style={{ display: 'contents' }}>
-              <div className="grp ls">{g.name}</div>
-              {g.pages.map(navItem)}
-            </div>
-          ))}
-          {pageVisible(morePage, session.can) && (
-            <a
-              href={routeHash('more')}
-              className="nv only-phone"
-              aria-current={pageId === 'more' || (pageId !== null && MORE_TARGETS.includes(pageId)) ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                go('more');
-              }}
-            >
-              <AIcon name="more" />
-              <span className="lbl">その他</span>
-              <span className="lbl-s">その他</span>
-            </a>
+          {session.can('event.manage') && (
+            <button className="newbtn" onClick={startCreate} aria-label="新しいファイル">
+              <AIcon name="plus" />
+              <span className="lbl">新しいファイル</span>
+            </button>
           )}
 
+          <div className="nvs">
+            {railPages.map(navItem)}
+            {pageVisible(morePage, session.can) && (
+              <a
+                href={routeHash('more')}
+                className="nv only-phone"
+                aria-current={pageId === 'more' || (pageId !== null && MORE_TARGETS.includes(pageId)) ? 'page' : undefined}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go('more');
+                }}
+              >
+                <AIcon name="more" />
+                <span className="lbl">その他</span>
+                <span className="lbl-s">その他</span>
+              </a>
+            )}
+          </div>
+
           <div className="who">
-            <div className="av" aria-hidden="true">
-              {session.identity.displayName.charAt(0)}
-            </div>
-            <div className="tx">
-              <div className="ll">{session.identity.displayName}</div>
-              <div className="lm soft">{ROLE_LABELS[session.identity.role]}</div>
-            </div>
-            <button className="out" onClick={onSignOut}>
-              <AIcon name="out" />
-              ログアウト
+            <button className="me" aria-haspopup="dialog" aria-current={isAccounts ? 'page' : undefined} onClick={() => setAcctSheet(true)}>
+              <span className="av" aria-hidden="true">
+                {session.identity.displayName.charAt(0)}
+              </span>
+              <span className="tx">
+                <span className="ll">{session.identity.displayName}</span>
+                <span className="lm soft">{ROLE_LABELS[session.identity.role]}</span>
+              </span>
+              <span className="sr-only">（アカウントのメニューを開く）</span>
             </button>
           </div>
         </nav>
+        {acctSheet && (
+          <AccountSheet
+            session={session}
+            onClose={() => setAcctSheet(false)}
+            onSignOut={onSignOut}
+            onManage={() => {
+              setAcctSheet(false);
+              go('accounts');
+            }}
+          />
+        )}
 
         <main>
           {phone && (
@@ -391,19 +415,6 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                   ))}
                 </select>
                 )}
-                {session.can('event.manage') && !isRooms && (
-                  <button
-                    className="btn out"
-                    onClick={() => {
-                      setCreateFolder(null);
-                      setCreating(true);
-                      if (isAccounts) location.hash = routeHash('dashboard');
-                    }}
-                  >
-                    <AIcon name="plus" />
-                    新しいファイル
-                  </button>
-                )}
               </>
             )}
           </div>
@@ -482,9 +493,9 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                       </Card>
                     )}
                     {(settingsSub === 'students' || settingsSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={settingsSub} addTick={addTick} />}
+                    {settingsSub === 'codes' && live && <Codes session={session} event={current} />}
                   </>
                 )}
-                {pageId === 'codes' && live && <Codes session={session} event={current} />}
               </>
             ) : (
               events.status === 'ok' && <p className="p">ファイル（イベント）がありません。「新しいファイル」から始めてください。</p>
@@ -497,9 +508,135 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
 }
 
 /** 600px 未満の下部バーの「その他」。自分のアカウント、設定・コード・アカウントへのリンク、システムの状態、ログアウト */
+/**
+ * サイドバー下のログイン中の人から開く、アカウントのメニュー。
+ * パスワードの変更（変えると古いログインは無効になるので、返ってきたトークンで入り直す）・アカウントの管理・ログアウト
+ */
+function AccountSheet({ session, onClose, onSignOut, onManage }: { session: AdminSession; onClose: () => void; onSignOut: () => void; onManage: () => void }) {
+  const [mode, setMode] = useState<'menu' | 'password' | 'done'>('menu');
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const me = session.identity;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (next !== confirm) return setError('確認のパスワードが一致しません。');
+    if (next === current) return setError('いまのパスワードと違うものにしてください。');
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await session.api<OperatorLoginResponse>({ op: 'changePassword', currentPassword: current, newPassword: next });
+      await signInWithCustomToken(clients('admin').auth, res.token);
+      session.updateIdentity(res.identity);
+      setMode('done');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="scrim acct" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+        <div className="grip" />
+        <div className="row">
+          <span className="hl grow" id="acct-title">
+            {mode === 'menu' ? 'アカウント' : 'パスワードを変更'}
+          </span>
+          <button className="icon-btn" aria-label="閉じる" disabled={busy} onClick={onClose}>
+            <AIcon name="x" />
+          </button>
+        </div>
+        {mode === 'menu' && (
+          <>
+            <p className="p soft">
+              {me.displayName}（{me.loginId}）・{ROLE_LABELS[me.role]} でログイン中
+            </p>
+            <div className="acct-ops">
+              <button className="btn out" onClick={() => setMode('password')}>
+                <AIcon name="key" />
+                パスワードを変更
+              </button>
+              {session.can('accounts.manage') && (
+                <button className="btn out" onClick={onManage}>
+                  <AIcon name="user" />
+                  アカウントを管理
+                </button>
+              )}
+              <button className="btn out" onClick={onSignOut}>
+                <AIcon name="out" />
+                ログアウト
+              </button>
+            </div>
+          </>
+        )}
+        {mode === 'password' && (
+          <form className="list" onSubmit={(e) => void submit(e)}>
+            {error && (
+              <Notice kind="danger" icon="alert">
+                {error}
+              </Notice>
+            )}
+            <div className="field">
+              <label className="label" htmlFor="ac-cur">
+                いまのパスワード
+              </label>
+              <input id="ac-cur" className="in" type="password" autoComplete="current-password" autoFocus value={current} onChange={(e) => setCurrent(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="ac-new">
+                新しいパスワード（{PASSWORD_MIN_LENGTH}文字以上）
+              </label>
+              <input id="ac-new" className="in" type="password" autoComplete="new-password" maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="ac-new2">
+                もう一度
+              </label>
+              <input id="ac-new2" className="in" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            </div>
+            <div className="adm-dlg-ops">
+              <button type="button" className="btn2" disabled={busy} onClick={() => setMode('menu')}>
+                戻る
+              </button>
+              <button className="btn" type="submit" disabled={busy || !current || !passwordValid(next) || !confirm}>
+                パスワードを変える
+              </button>
+            </div>
+          </form>
+        )}
+        {mode === 'done' && (
+          <>
+            <Notice kind="ok" icon="check">
+              パスワードを変えました。ほかの端末でのログインは無効になりました。
+            </Notice>
+            <div className="adm-dlg-ops">
+              <button className="btn" onClick={onClose}>
+                閉じる
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function MorePage({ session, onSignOut, go }: { session: AdminSession; onSignOut: () => void; go: GoFn }) {
   const items = PAGES.filter((p) => MORE_TARGETS.includes(p.id) && pageVisible(p, session.can));
-  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠', codes: '入場コードとスタッフコード', accounts: '運営アカウントとロール' };
+  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠、コード', accounts: '運営アカウントとロール' };
   const groups = [...new Set(items.map((p) => p.group))];
   return (
     <div className="more">

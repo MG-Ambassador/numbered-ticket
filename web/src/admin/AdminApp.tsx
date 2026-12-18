@@ -48,7 +48,8 @@ export function AdminApp() {
       setIdentity(fresh);
       return;
     }
-    setIdentity(null);
+    // 同じ人のログインが新しくなっただけ（パスワードの変更など）なら、画面を残したまま取り直す
+    setIdentity((prev) => (prev && prev.loginId === auth.claims.opId ? prev : null));
     let alive = true;
     fetchIdentity().then(
       (me) => alive && setIdentity(me),
