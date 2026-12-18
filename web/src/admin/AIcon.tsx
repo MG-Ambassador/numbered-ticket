@@ -33,8 +33,8 @@ const PATHS = {
 } as const;
 export type AIconName = keyof typeof PATHS;
 
-export function AIcon({ name }: { name: AIconName }) {
-  return <svg className="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
+export function AIcon({ name, className }: { name: AIconName; className?: string }) {
+  return <svg className={className ? `i ${className}` : 'i'} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PATHS[name] }} />;
 }
 
 export type BadgeKind = 'calling' | 'talk' | 'idle' | 'none' | 'hold' | 'ok';

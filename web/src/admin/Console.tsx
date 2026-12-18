@@ -1,10 +1,13 @@
-// 管理画面の枠組み: 左のサイドバー（ブランド・イベント選択・グループ別の項目・ログイン中の人）と、右の本文（見出し・各画面）
-// 開いている画面は URL の hash に残す（#dashboard など）。再読み込み・戻る/進むでも同じ画面に戻る
+// 管理画面の枠組み（運営画面 共通UI/UX。admin-ui.css の .adm-* 骨組み）: 左のナビ（ブランド・作るボタン・項目・大学のロゴ・アカウント）と、右の本文（見出し・各画面）
+// ナビは幅で ドロワー（840px 以上）／レール（600〜839）／下部バー（600 未満）に変わる。画面の構成と hash は routes.ts
+// 開いている画面は URL の hash に残す（#today など）。再読み込み・戻る/進むでも同じ画面に戻る
 import { useEffect, useRef, useState } from 'react';
 import { collection, orderBy, query } from 'firebase/firestore';
 import { ROLE_LABELS, ROLE_LEVELS, eventHasFaculty, eventHasStudents, type EventDoc, type EventState, type Permission } from '@nt/shared';
 import { useNow, useQuery } from '../lib/hooks';
-import { Loading, Logo, Notice } from '../ui';
+import { FudamaruMark, Loading, Logotype, Notice } from '../ui';
+import { seasonOf } from '../login-gate/LoginGate';
+import './admin-ui.css';
 import './admin.css';
 import { AIcon, type AIconName } from './AIcon';
 import { Card } from './Card';
@@ -17,7 +20,8 @@ import type { AdminSession } from './session';
 import { Rooms } from './Rooms';
 import { SystemStatusCard } from './RuntimeStatusBar';
 import { usePhone } from './usePhone';
-import { RECORDS_VIEWS, Records, type RecordsView } from './Records';
+import { Records, type RecordsView } from './Records';
+import { PAGES, pageVisible, resolveRoute, routeHash, visibleSubs, type GoFn, type PageDef, type PageId } from './routes';
 import { SlotsAdmin } from './SlotsAdmin';
 import { SnackProvider } from './Snack';
 import { ReopenEvent } from './ReopenEvent';
@@ -32,89 +36,7 @@ export const EVENT_STATE_LABELS: Record<EventState, string> = {
   purged: '終了',
 };
 
-export type PageId = 'rooms' | 'dashboard' | 'booths' | 'records' | 'settings' | 'codes' | 'accounts' | 'more';
-/** 画面を移る（sub は中のチップ。省略すると今の画面なら今のまま、違う画面なら先頭） */
-export type GoFn = (page: PageId, sub?: string) => void;
-
-interface SubDef {
-  id: string;
-  label: string;
-  need: Permission;
-}
-interface PageDef {
-  id: PageId;
-  label: string;
-  /** 狭いレール・下部バーに出す短い名前 */
-  short: string;
-  icon: AIconName;
-  group: string;
-  /** 600px 未満の下部バーに出す項目（出さない項目は「その他」から開く） */
-  phone?: boolean;
-  /** 中をチップで切り替える画面。権限のないチップは出さず、全部なければ画面ごと出さない */
-  subs?: SubDef[];
-  need?: Permission;
-}
-
-/** 画面ごとの必要な権限（shared の roles.ts）。権限のない画面は出さない */
-const PAGES: PageDef[] = [
-  /** 入口。Room（イベント）をフォルダごとに並べ、選んだ Room のダッシュボードへ移る */
-  { id: 'rooms', label: 'ホーム', short: 'ホーム', icon: 'home', group: '全体', phone: true, need: 'event.view' },
-  { id: 'dashboard', label: '運営の状況', short: '運営', icon: 'bell', group: '当日の運営', phone: true, need: 'event.view' },
-  { id: 'booths', label: 'ブースの操作', short: 'ブース', icon: 'grid', group: '当日の運営', phone: true, need: 'event.view' },
-  { id: 'records', label: '記録と統計', short: '記録', icon: 'list', group: '当日の運営', phone: true, subs: RECORDS_VIEWS.map((v) => ({ ...v, need: 'event.view' as const })) },
-  {
-    id: 'settings',
-    label: 'イベント設定',
-    short: '設定',
-    icon: 'gear',
-    group: '事前の準備',
-    subs: [
-      { id: 'event', label: '開場・相談の設定', need: 'event.manage' },
-      { id: 'students', label: '学生の枠', need: 'event.manage' },
-      { id: 'faculty', label: '教員相談の紹介', need: 'event.manage' },
-    ],
-  },
-  { id: 'codes', label: 'コード', short: 'コード', icon: 'key', group: '事前の準備', need: 'codes.manage' },
-  { id: 'accounts', label: 'アカウント', short: '管理', icon: 'ppl', group: '管理', need: 'accounts.manage' },
-  /** 600px 未満の下部バーの「その他」。設定・コード・アカウントへのリンク一覧（レールには出さない） */
-  { id: 'more', label: 'その他', short: 'その他', icon: 'more', group: '' },
-];
-const MORE_TARGETS: PageId[] = ['settings', 'codes', 'accounts'];
-
-/** 旧い hash（#today #slots #stats）の読み替え */
-const LEGACY_HASH: Record<string, [PageId, string?]> = { today: ['dashboard'], slots: ['settings', 'students'], stats: ['records', 'stats'] };
-
-const visibleSubs = (p: PageDef, can: (x: Permission) => boolean) => (p.subs ?? []).filter((s) => can(s.need));
-const pageVisible = (p: PageDef, can: (x: Permission) => boolean): boolean =>
-  p.id === 'more' ? PAGES.some((q) => MORE_TARGETS.includes(q.id) && pageVisible(q, can)) : p.subs ? visibleSubs(p, can).length > 0 : !!p.need && can(p.need);
-
-/** hash を、権限で見られる画面（と中のチップ）に解決する。見られなければ先頭の画面へ */
-function resolveRoute(hash: string, can: (x: Permission) => boolean): { page: PageDef; sub: string | undefined } | null {
-  const parts = hash.replace(/^#\/?/, '').split('/');
-  let id = parts[0] ?? '';
-  let sub = parts[1];
-  const legacy = LEGACY_HASH[id];
-  if (legacy) {
-    id = legacy[0];
-    sub = sub ?? legacy[1];
-  }
-  const visible = PAGES.filter((p) => pageVisible(p, can));
-  const page = visible.find((p) => p.id === id) ?? visible[0];
-  if (!page) return null;
-  // ブースの操作は、中身が枠の ID（#booths/<ID>）。選んだブースを再読み込みしても覚える
-  if (page.id === 'booths') return { page, sub: sub ? safeDecode(sub) : undefined };
-  const subs = visibleSubs(page, can);
-  const chosen = subs.length === 0 ? undefined : (subs.find((s) => s.id === sub) ?? subs[0])!.id;
-  return { page, sub: chosen };
-}
-const safeDecode = (v: string) => {
-  try {
-    return decodeURIComponent(v);
-  } catch {
-    return v;
-  }
-};
-const routeHash = (page: PageId, sub?: string) => `#${page}${sub ? `/${page === 'booths' ? encodeURIComponent(sub) : sub}` : ''}`;
+export type { GoFn, PageId };
 
 /** イベント選択の一覧に出す、種類の短い表示 */
 const kindShort = (e: EventDoc) => (e.kind === 'booth' ? 'ブース型' : e.kind === 'single' ? '単一型' : '両方');
@@ -124,6 +46,22 @@ const EID_KEY = 'nt.admin.eid';
 export interface AdminEvent extends EventDoc {
   id: string;
 }
+
+/** 端末のダーク設定に追従する（admin-ui.css の色は data-theme="dark" で切り替わる） */
+function useDark(): boolean {
+  const q = '(prefers-color-scheme: dark)';
+  const [dark, setDark] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const on = () => setDark(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return dark;
+}
+
+const brandSrc = (file: string) => `${import.meta.env.BASE_URL}brand/${file}`;
 
 export function Console({ session, onSignOut }: { session: AdminSession; onSignOut: () => void }) {
   const events = useQuery<EventDoc>(query(collection(session.db, 'events'), orderBy('opensAt', 'desc')), `admin-events:${session.uid}`);
@@ -136,16 +74,20 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
   });
   const [hash, setHash] = useState(() => location.hash);
   const [creating, setCreating] = useState(false);
-  /** Room 一覧の「このフォルダにイベントを作る」から作るとき、作ったあとに入れるフォルダ */
+  /** イベント一覧の「このフォルダにイベントを作る」から作るとき、作ったあとに入れるフォルダ */
   const [createFolder, setCreateFolder] = useState<string | null>(null);
   /** 「学生の枠を追加」の主ボタンから SlotsAdmin のダイアログを開くための合図 */
-  const [addTick, setAddTick] = useState(0);
+  const [addTick] = useState(0);
   const logged = useRef(new Set<string>());
   const [attention, setAttention] = useState(0);
   const now = useNow(10_000);
   const phone = usePhone();
-  /** スマホ: 上のバーから開く「表示するファイル」のシート */
+  const dark = useDark();
+  const [season] = useState(() => seasonOf());
+  /** スマホ: 上のバーから開く「表示するイベント」のシート */
   const [evSheet, setEvSheet] = useState(false);
+  /** アカウント（自分・システムの状態・ログアウト）のシート */
+  const [acct, setAcct] = useState(false);
 
   const route = resolveRoute(hash, session.can);
   const pageId = route?.page.id ?? null;
@@ -200,26 +142,36 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
 
   const page = route?.page ?? null;
   const sub = route?.sub;
-  const isAccounts = pageId === 'accounts';
-  /** Room 一覧はどの Room にも属さない画面なので、上の Room の状態・選択は出さない */
+  /** アカウント管理はどのイベントにも属さない */
+  const isAccounts = pageId === 'settings' && sub === 'accounts';
+  /** イベント一覧はどのイベントにも属さない画面なので、上のイベントの状態・選択は出さない */
   const isRooms = pageId === 'rooms';
-  /** Room を選んで、そのダッシュボードを開く */
+  /** イベントを選んで、その「今日」を開く */
   const openRoom = (id: string) => {
     select(id);
-    go('dashboard');
+    go('today');
+  };
+  const startCreate = () => {
+    setCreateFolder(null);
+    setCreating(true);
+    if (isAccounts) location.hash = routeHash('today');
   };
   const ended = current?.state === 'closed' || current?.state === 'purged';
   const live = !!current && !creating && current.state !== 'purged';
-  const heading = creating && !isAccounts ? '新しいファイル' : pageId === 'rooms' ? 'ファイルの一覧' : (page?.label ?? '');
+  const heading = creating && !isAccounts ? '新しいイベント' : (page?.label ?? '');
+  const visiblePages = PAGES.filter((p) => pageVisible(p, session.can));
+  const settingsVisible = visiblePages.some((p) => p.id === 'settings');
+  const prepVisible = visiblePages.some((p) => p.id === 'prep');
 
   const navItem = (p: PageDef) => {
-    const moreActive = p.id === 'more' && pageId !== null && (pageId === 'more' || MORE_TARGETS.includes(pageId));
-    const here = p.id === 'more' ? moreActive : pageId === p.id && (!creating || p.id === 'accounts');
+    const here = pageId === p.id && (!creating || isAccounts);
+    // 下部バーには出さない項目（事前の準備）。設定が見られないロールでは代わりに出す
+    const onBar = p.phone || (p.id === 'prep' && !settingsVisible);
     return (
       <a
         key={p.id}
         href={routeHash(p.id)}
-        className={`nv${p.phone ? '' : ' desk-only'}`}
+        className={`sk-nav-item${onBar ? '' : ' desk-only'}`}
         aria-current={here ? 'page' : undefined}
         onClick={(e) => {
           e.preventDefault();
@@ -230,81 +182,76 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
           } else go(p.id);
         }}
       >
-        <AIcon name={p.icon} />
+        <AIcon name={p.icon} className="sk-icon" />
         <span className="lbl">{p.label}</span>
         <span className="lbl-s">{p.short}</span>
-        {p.id === 'dashboard' && attention > 0 && (
-          <span className="badge" aria-label={`要対応 ${attention}件`}>
+        {p.id === 'today' && attention > 0 && (
+          <span className="sk-badge" aria-label={`要対応 ${attention}件`}>
             {attention}
           </span>
         )}
       </a>
     );
   };
-  const groups = [...new Set(PAGES.filter((p) => p.group).map((p) => p.group))]
-    .map((g) => ({ name: g, pages: PAGES.filter((p) => p.group === g && pageVisible(p, session.can)) }))
-    .filter((g) => g.pages.length > 0);
-  const morePage = PAGES.find((p) => p.id === 'more')!;
 
-  // 設定の項目は、そのイベントにある種類だけ（学生の枠はブース型、教員相談の紹介は単一型。種類なしの既存イベントは両方）
-  const settingsChips =
-    page?.id === 'settings'
+  // 事前の準備の項目は、そのイベントにある種類だけ（学生の枠はブース型、教員相談の紹介は単一型。種類なしの既存イベントは両方）
+  const prepChips =
+    page?.id === 'prep'
       ? visibleSubs(page, session.can).filter((c) => (c.id === 'students' ? eventHasStudents(current) : c.id === 'faculty' ? eventHasFaculty(current) : true))
       : [];
-  const settingsSub = settingsChips.some((c) => c.id === sub) ? sub : settingsChips[0]?.id;
+  const prepSub = prepChips.some((c) => c.id === sub) ? sub : prepChips[0]?.id;
+  const settingsChips = page?.id === 'settings' ? visibleSubs(page, session.can) : [];
   const stateIcon: AIconName = current?.state === 'open' ? 'check' : current?.state === 'scheduled' ? 'clock' : 'moon';
+  const roleLabel = ROLE_LABELS[session.identity.role];
+  const initial = session.identity.displayName.charAt(0);
 
   return (
-    <div className="adm">
+    <div className="adm sk adm-shell" data-theme={dark ? 'dark' : undefined} data-season={season}>
       <SnackProvider>
-        <nav className="rail" aria-label="管理メニュー">
-          <div className="brand">
-            <Logo variant="lockup-2line" height={40} className="logo-wide" />
-            <Logo variant="symbol" height={24} className="logo-narrow" />
-            <div className="tx">
-              <div className="tm">本部画面</div>
-              <div className="lm soft">{current?.title ?? '管理者 · ADMIN'}</div>
-            </div>
-          </div>
-
-          {groups.map((g) => (
-            <div key={g.name} style={{ display: 'contents' }}>
-              <div className="grp ls">{g.name}</div>
-              {g.pages.map(navItem)}
-            </div>
-          ))}
-          {pageVisible(morePage, session.can) && (
-            <a
-              href={routeHash('more')}
-              className="nv only-phone"
-              aria-current={pageId === 'more' || (pageId !== null && MORE_TARGETS.includes(pageId)) ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                go('more');
-              }}
-            >
-              <AIcon name="more" />
-              <span className="lbl">その他</span>
-              <span className="lbl-s">その他</span>
-            </a>
-          )}
-
-          <div className="who">
-            <div className="av" aria-hidden="true">
-              {session.identity.displayName.charAt(0)}
-            </div>
-            <div className="tx">
-              <div className="ll">{session.identity.displayName}</div>
-              <div className="lm soft">{ROLE_LABELS[session.identity.role]}</div>
-            </div>
-            <button className="out" onClick={onSignOut}>
-              <AIcon name="out" />
-              ログアウト
+        <nav className="sk-nav adm-nav" aria-label="管理メニュー">
+          <a
+            href={routeHash('rooms')}
+            className="adm-brand"
+            aria-label="ふだまる 運営管理のトップ"
+            onClick={(e) => {
+              e.preventDefault();
+              go('rooms');
+            }}
+          >
+            <Logotype height={40} className="adm-logotype" />
+            <FudamaruMark size={28} className="adm-symbol" />
+            <span className="sk-eyebrow">運営管理</span>
+          </a>
+          {session.can('event.manage') && (
+            <button type="button" className="sk-fab adm-fab" onClick={startCreate} aria-label="新しいイベントを作る" title="新しいイベントを作る">
+              <AIcon name="plus" className="sk-icon" />
+              <span className="adm-fab-label" aria-hidden="true">
+                イベントを作る
+              </span>
             </button>
-          </div>
+          )}
+          <div className="adm-nav-items">{visiblePages.map(navItem)}</div>
+          <div className="adm-nav-spacer" />
+          <img className="adm-univ lockup" src={brandSrc('mg-lockup-2line.svg')} alt="明治学院大学 Meiji Gakuin University" width={124} height={36} />
+          <img className="adm-univ symbol" src={brandSrc('mg-symbol.svg')} alt="明治学院大学" width={30} height={26} />
+          <button type="button" className="adm-acct" onClick={() => setAcct(true)} aria-label={`アカウント：${session.identity.displayName}（${roleLabel}）`} title="アカウント">
+            <span className="adm-avatar" aria-hidden="true">
+              {initial}
+            </span>
+            <span className="adm-acct-text" aria-hidden="true">
+              <span className="title-small">{session.identity.displayName}</span>
+              <span className="body-small sk-soft">{roleLabel}</span>
+            </span>
+            <AIcon name="down" className="sk-icon" />
+          </button>
         </nav>
 
-        <main>
+        <main className="adm-main">
+          <div className="adm-phonebrand">
+            <Logotype height={24} className="adm-logotype" />
+            <span className="sk-eyebrow">運営管理</span>
+            <img className="adm-univ" src={brandSrc('mg-symbol.svg')} alt="明治学院大学" width={26} height={22} />
+          </div>
           {phone && (
             <PhoneTop
               session={session}
@@ -314,13 +261,13 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                   ? () => setCreating(false)
                   : pageId === 'booths' && sub
                     ? () => (location.hash = '#booths')
-                    : pageId !== null && MORE_TARGETS.includes(pageId)
-                      ? () => go('more')
+                    : pageId === 'prep' && settingsVisible
+                      ? () => go('settings')
                       : null
               }
-              event={!creating && (pageId === 'dashboard' || pageId === 'booths' || pageId === 'records') ? current : null}
+              event={!creating && (pageId === 'today' || pageId === 'booths' || pageId === 'records') ? current : null}
               onEvents={() => setEvSheet(true)}
-              onMe={() => go('more')}
+              onMe={() => setAcct(true)}
             />
           )}
           {phone && evSheet && (
@@ -328,7 +275,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
               <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="ev-sheet-title">
                 <div className="grip" />
                 <span className="hl" id="ev-sheet-title">
-                  表示するファイル
+                  表示するイベント
                 </span>
                 <div className="evopts">
                   {list.map((e) => (
@@ -358,11 +305,12 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     go('rooms');
                   }}
                 >
-                  ホームでファイルの一覧を見る
+                  イベントとフォルダを見る
                 </button>
               </div>
             </div>
           )}
+          {acct && <AccountSheet session={session} onSignOut={onSignOut} onClose={() => setAcct(false)} bottom={phone} />}
           <div className="top pc-only">
             <h1 className="hs">{heading}</h1>
             {current && !creating && !isAccounts && !isRooms && (
@@ -375,14 +323,13 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
             <span className="lm soft num" aria-label="現在の時刻">
               現在 {formatClock(now)}
             </span>
-            {events.status === 'ok' && (
+            {events.status === 'ok' && !isRooms && !isAccounts && (
               <>
                 <label className="sr-only" htmlFor="a-event">
                   イベント
                 </label>
-                {!isRooms && (
                 <select id="a-event" className="sel compact" value={creating ? '' : (current?.id ?? '')} onChange={(e) => e.target.value && select(e.target.value)}>
-                  {creating && <option value="">（新しいファイル）</option>}
+                  {creating && <option value="">（新しいイベント）</option>}
                   {list.length === 0 && !creating && <option value="">（まだありません）</option>}
                   {list.map((e) => (
                     <option key={e.id} value={e.id}>
@@ -390,20 +337,6 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     </option>
                   ))}
                 </select>
-                )}
-                {session.can('event.manage') && !isRooms && (
-                  <button
-                    className="btn out"
-                    onClick={() => {
-                      setCreateFolder(null);
-                      setCreating(true);
-                      if (isAccounts) location.hash = routeHash('dashboard');
-                    }}
-                  >
-                    <AIcon name="plus" />
-                    新しいファイル
-                  </button>
-                )}
               </>
             )}
           </div>
@@ -416,12 +349,32 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
           )}
 
           <div className="enter" key={`${pageId}${creating ? '-new' : ''}`}>
-            {pageId === 'more' ? (
-              <MorePage session={session} onSignOut={onSignOut} go={go} />
-            ) : isAccounts ? (
+            {pageId === 'settings' && !creating && (
+              <>
+                {phone && prepVisible && (
+                  <a
+                    className="adm-preplink"
+                    href={routeHash('prep')}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      go('prep');
+                    }}
+                  >
+                    <AIcon name="pen" />
+                    <span className="col">
+                      <span className="ll">事前の準備</span>
+                      <span className="lm soft">学生の枠・教員相談の紹介・コード</span>
+                    </span>
+                    <AIcon name="chev" />
+                  </a>
+                )}
+                {settingsChips.length > 1 && <Chips label="設定の項目" items={settingsChips.map((c) => ({ id: c.id, label: c.label }))} value={sub ?? ''} onChange={(id) => go('settings', id)} />}
+              </>
+            )}
+            {isAccounts ? (
               <OperatorManager session={session} onSignOut={onSignOut} />
             ) : creating && session.can('event.manage') ? (
-              <Card title={createFolder ? `新しいファイル（フォルダ「${createFolder}」）` : '新しいファイル'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「イベント設定」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
+              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「事前の準備」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
                 <EventForm session={session} event={null} onSaved={(id) => {
                     if (!id) return;
                     // フォルダに入れるのは表示のためだけなので、失敗しても作成は済んでいる（一覧から入れ直せる）
@@ -446,12 +399,12 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
               )
             ) : current && page ? (
               <>
-                {current.state === 'purged' && pageId !== 'dashboard' && !(pageId === 'settings' && settingsSub === 'event') ? (
+                {current.state === 'purged' && pageId !== 'today' && pageId !== 'settings' ? (
                   <Notice kind="info" icon="alert">
-                    閉場後の削除が済んでいるため、この画面は変更できません。残っているのは統計だけです（名前の変更と、フォルダ・ごみ箱への移動は「ファイルの一覧」からできます）。
+                    閉場後の削除が済んでいるため、この画面は変更できません。残っているのは統計だけです（名前の変更と、フォルダ・ごみ箱への移動は「イベントとフォルダ」からできます）。
                   </Notice>
                 ) : null}
-                {pageId === 'dashboard' &&
+                {pageId === 'today' &&
                   (ended ? (
                     <>
                       <Card title="この回は終了しました">
@@ -473,84 +426,75 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                 {pageId === 'booths' && live && <Booths session={session} event={current} selected={sub} onSelect={(key) => go('booths', key)} />}
                 {pageId === 'records' &&
                   (current.state === 'purged' ? <Stats session={session} event={current} /> : <Records session={session} event={current} view={(sub ?? 'completed') as RecordsView} onView={(v) => go('records', v)} />)}
-                {pageId === 'settings' && (
+                {pageId === 'prep' && (
                   <>
-                    <Chips label="イベント設定の項目" items={settingsChips.map((c) => ({ id: c.id, label: c.label }))} value={settingsSub ?? ''} onChange={(id) => go('settings', id)} />
-                    {settingsSub === 'event' && (
-                      <Card title="開場・閉場と相談の設定">
-                        <EventForm session={session} event={current} onSaved={() => {}} />
-                      </Card>
-                    )}
-                    {(settingsSub === 'students' || settingsSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={settingsSub} addTick={addTick} />}
+                    <Chips label="事前の準備の項目" items={prepChips.map((c) => ({ id: c.id, label: c.label }))} value={prepSub ?? ''} onChange={(id) => go('prep', id)} />
+                    {(prepSub === 'students' || prepSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={prepSub} addTick={addTick} />}
+                    {prepSub === 'codes' && live && <Codes session={session} event={current} />}
                   </>
                 )}
-                {pageId === 'codes' && live && <Codes session={session} event={current} />}
+                {pageId === 'settings' && sub === 'event' && (
+                  <Card title="開場・閉場と相談の設定">
+                    <EventForm session={session} event={current} onSaved={() => {}} />
+                  </Card>
+                )}
               </>
             ) : (
-              events.status === 'ok' && <p className="p">ファイル（イベント）がありません。「新しいファイル」から始めてください。</p>
+              events.status === 'ok' && <p className="p">イベントがありません。「イベントを作る」から始めてください。</p>
             )}
           </div>
+
+          <footer className="adm-credit">
+            <span className="body-small sk-soft">企画・制作</span>
+            <img src={brandSrc('tetra-logo.svg')} alt="Tetra" width={71} height={40} />
+          </footer>
         </main>
       </SnackProvider>
     </div>
   );
 }
 
-/** 600px 未満の下部バーの「その他」。自分のアカウント、設定・コード・アカウントへのリンク、システムの状態、ログアウト */
-function MorePage({ session, onSignOut, go }: { session: AdminSession; onSignOut: () => void; go: GoFn }) {
-  const items = PAGES.filter((p) => MORE_TARGETS.includes(p.id) && pageVisible(p, session.can));
-  const HINTS: Partial<Record<PageId, string>> = { settings: '開場・相談の設定、学生の枠', codes: '入場コードとスタッフコード', accounts: '運営アカウントとロール' };
-  const groups = [...new Set(items.map((p) => p.group))];
+/** アカウントのシート（ナビのアカウント欄・スマホの上のバーの自分から開く）。自分、システムの状態、ログアウト */
+function AccountSheet({ session, onSignOut, onClose, bottom }: { session: AdminSession; onSignOut: () => void; onClose: () => void; bottom: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <div className="more">
-      <div className="mcard me">
-        <span className="av lg" aria-hidden="true">
-          {session.identity.displayName.charAt(0)}
+    <div className={`scrim${bottom ? ' bottom' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet adm-acctsheet" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+        <div className="grip" />
+        <span className="hl" id="acct-title">
+          アカウント
         </span>
-        <span className="col">
-          <span className="tm">{session.identity.displayName}</span>
-          <span className="lm soft">
-            {session.identity.loginId}・LEVEL {ROLE_LEVELS[session.identity.role]} {ROLE_LABELS[session.identity.role]}
+        <div className="mcard me">
+          <span className="av lg" aria-hidden="true">
+            {session.identity.displayName.charAt(0)}
           </span>
-        </span>
+          <span className="col">
+            <span className="tm">{session.identity.displayName}</span>
+            <span className="lm soft">
+              {session.identity.loginId}・LEVEL {ROLE_LEVELS[session.identity.role]} {ROLE_LABELS[session.identity.role]}
+            </span>
+          </span>
+        </div>
+        <SystemStatusCard session={session} />
+        <div className="adm-dlg-ops">
+          <button className="btn2" onClick={onClose} autoFocus>
+            閉じる
+          </button>
+          <button className="btn out" onClick={onSignOut}>
+            <AIcon name="out" />
+            ログアウト
+          </button>
+        </div>
       </div>
-      {groups.map((g) => (
-        <section key={g} aria-label={g} className="more-g">
-          <h2 className="lm soft">{g}</h2>
-          <div className="mlist">
-            {items
-              .filter((p) => p.group === g)
-              .map((p) => (
-                <a
-                  key={p.id}
-                  className="mli"
-                  href={routeHash(p.id)}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    go(p.id);
-                  }}
-                >
-                  <AIcon name={p.icon} />
-                  <span className="col">
-                    <span className="ll">{p.label}</span>
-                    {HINTS[p.id] && <span className="lm soft">{HINTS[p.id]}</span>}
-                  </span>
-                  <AIcon name="chev" />
-                </a>
-              ))}
-          </div>
-        </section>
-      ))}
-      <SystemStatusCard session={session} />
-      <button className="btn out" onClick={onSignOut}>
-        <AIcon name="out" />
-        ログアウト
-      </button>
     </div>
   );
 }
 
-/** スマホの上のバー。サブ画面は「戻る」と見出し、当日の画面は表示するファイルの切り替え、ほかはロゴと見出し。右は自分（その他へ） */
+/** スマホの上のバー。サブ画面は「戻る」と見出し、当日の画面は表示するイベントの切り替え、ほかは見出し。右は自分（アカウント） */
 function PhoneTop({
   session,
   title,
@@ -576,7 +520,7 @@ function PhoneTop({
           <h1 className="tl">{title}</h1>
         </>
       ) : event ? (
-        <button className="evc" onClick={onEvents} aria-label={`表示するファイル: ${event.title}。押すと切り替えられます`}>
+        <button className="evc" onClick={onEvents} aria-label={`表示するイベント: ${event.title}。押すと切り替えられます`}>
           <span className={`dot s-${event.state}`} aria-hidden="true" />
           <span className="col">
             <span className="ll">{event.title}</span>
@@ -587,10 +531,7 @@ function PhoneTop({
           <AIcon name="down" />
         </button>
       ) : (
-        <>
-          <Logo variant="symbol" height={24} />
-          <h1 className="tl">{title}</h1>
-        </>
+        <h1 className="tl">{title}</h1>
       )}
       <span className="sp" />
       <button className="av sm" onClick={onMe} aria-label={`自分のアカウント（${session.identity.displayName}）`}>

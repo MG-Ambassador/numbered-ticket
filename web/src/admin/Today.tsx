@@ -18,7 +18,8 @@ import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Notice, Switch } from '../ui';
 import { AIcon, Badge, Pill } from './AIcon';
 import { buildBooths, estimateWaitMinutes, isStudentView, OPERATOR_LABELS, ticketNo, type BoothView } from './boothModel';
-import { EVENT_STATE_LABELS, type AdminEvent, type GoFn } from './Console';
+import { EVENT_STATE_LABELS, type AdminEvent } from './Console';
+import type { GoFn } from './routes';
 import { useConfirm } from './Confirm';
 import { SystemStatusCard } from './RuntimeStatusBar';
 import type { AdminSession } from './session';
@@ -162,7 +163,7 @@ export function Today({
       detail: WARNING_TEXT[w],
       ops:
         w === 'issueSpike' && session.can('codes.manage') ? (
-          <button className="btn out" onClick={() => onGo?.('codes')}>
+          <button className="btn out" onClick={() => onGo?.('prep', 'codes')}>
             コードを開く
           </button>
         ) : null,
@@ -214,7 +215,7 @@ export function Today({
       key: 'faculty-nobody',
       urgent: false,
       title: '教員相談に担当がいません',
-      detail: '教員スタッフがコードでログインしてブース番号（S-1 など）を入れるか、「ブースの操作」で教員ブースを本部の PC で運用すると受付が始まります。',
+      detail: '教員スタッフがコードでログインしてブース番号（S-1 など）を入れるか、「ブース」で教員ブースを本部の PC で運用すると受付が始まります。',
       ack: faculty[0]!.waiting.length > 0 ? { text: `待ち ${faculty[0]!.waiting.length}組` } : undefined,
     });
   }
@@ -338,7 +339,7 @@ export function Today({
               <span className="sp" />
               <span className="lm soft">{phone ? '押すと操作できます' : '人の印 1つ = 1組　点線 = 保留'}</span>
             </div>
-            {students.length === 0 && faculty.length === 0 && <p className="bm soft">ブースがありません。「イベント設定」の「学生の枠」から登録してください。</p>}
+            {students.length === 0 && faculty.length === 0 && <p className="bm soft">ブースがありません。「事前の準備」の「学生の枠」から登録してください。</p>}
             {students.length > 0 && (
               <div className={phone ? 'prows' : 'board'}>
                 {students.map((x) =>
@@ -353,7 +354,7 @@ export function Today({
             {faculty.length > 0 && (
               <>
                 <h3 className="tm sec-h">教員相談（全学で1つの列）</h3>
-                <div className="lm soft" style={{ marginBottom: 8 }}>各教員の端末か、本部の PC（「PC」の印のブース）で操作します。PC のブースは「ブースの操作」から呼出〜終了まで操作できます。</div>
+                <div className="lm soft" style={{ marginBottom: 8 }}>各教員の端末か、本部の PC（「PC」の印のブース）で操作します。PC のブースは「ブース」から呼出〜終了まで操作できます。</div>
                 <div className="ppl" aria-label={`教員相談の待ち ${faculty[0]!.waiting.length}組`}>
                   <Marks waiting={faculty[0]!.waiting.length} held={faculty[0]!.queue?.skipped.length ?? 0} />
                 </div>
@@ -473,13 +474,13 @@ export function Today({
             {session.can('event.manage') && (
               <div className="acts" style={{ marginTop: 12 }}>
                 <button className="btn text" onClick={() => onGo?.('settings', 'event')}>
-                  イベント設定へ
+                  イベントの設定へ
                 </button>
               </div>
             )}
           </section>
 
-          {/* スマホでは「その他」に置く */}
+          {/* スマホではアカウントのシートに置く */}
           {!phone && <SystemStatusCard session={session} />}
         </div>
       </div>

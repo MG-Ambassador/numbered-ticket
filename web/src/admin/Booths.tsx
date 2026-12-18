@@ -92,7 +92,7 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
         </Notice>
       )}
       {views.length === 0 || !current ? (
-        <p className="bm soft">ブースがありません。「イベント設定」の「学生の枠」から登録してください。</p>
+        <p className="bm soft">ブースがありません。「事前の準備」の「学生の枠」から登録してください。</p>
       ) : (
         <>
           {showList && (
