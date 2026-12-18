@@ -1,0 +1,381 @@
+/* 白金の運営 — 運営画面の共通スタイル（めいがく といばこ・ふだまる 共通）
+   このファイルは meigaku-question-box と numbered-ticket に同じ内容で置く。変えるときは両方を同じに更新する。
+   元：Shirokane DS「白金の運営」v1.0.0 ＋ 運営画面 共通UI/UX プロトタイプの骨組み。
+   すべて .sk の内側だけに効く（来場者・スタッフの画面には影響しない）。 */
+
+.sk{--sk-surface:#f7f5f0;--sk-surface-raised:#fdfcf9;--sk-surface-sunk:#efebe3;--sk-surface-hover:#e9e4d9;--sk-surface-pressed:#e2dccf;--sk-on-surface:#232121;--sk-on-surface-variant:#5e584e;--sk-outline:#8f877a;--sk-outline-variant:#ddd6c9;--sk-primary:#232121;--sk-on-primary:#fdfcf9;--sk-primary-hover:#3d3a37;--sk-secondary-container:#e8e6d3;--sk-on-secondary-container:#3b3a22;--sk-tertiary:#e6e67a;--sk-on-tertiary:#232121;--sk-tertiary-container:#f4f4cf;--sk-on-tertiary-container:#232121;--sk-error:#a8322a;--sk-on-error:#fdfcf9;--sk-error-container:#f6e3e0;--sk-on-error-container:#a8322a;--sk-success:#2f6b4a;--sk-success-container:#e4efe7;--sk-on-success-container:#2f6b4a;--sk-warning:#8a5a00;--sk-warning-container:#f6ecd6;--sk-on-warning-container:#8a5a00;--sk-info:#2f5a8a;--sk-info-container:#e3eaf3;--sk-on-info-container:#2f5a8a;--sk-focus:var(--sk-on-surface);--sk-scrim:rgba(36,33,28,0.4);--sk-season-spring:#e6e67a;--sk-season-spring-wash:#f4f4cf;--sk-season-summer:#fff163;--sk-season-summer-wash:#fff7b3;--sk-season-autumn:#f3c322;--sk-season-autumn-wash:#fbecc0;--sk-season-winter:#f5dfa0;--sk-season-winter-wash:#fbf3dc;--sk-elev-float:0 2px 6px rgba(0,0,0,0.18);--sk-elev-overlay:0 4px 12px rgba(0,0,0,0.2);--sk-space-0:0;--sk-space-0_5:2px;--sk-space-1:4px;--sk-space-2:8px;--sk-space-3:12px;--sk-space-4:16px;--sk-space-6:24px;--sk-space-8:32px;--sk-space-12:48px;--sk-shape-none:0;--sk-shape-xs:4px;--sk-shape-sm:8px;--sk-shape-md:12px;--sk-shape-lg:16px;--sk-shape-lg-plus:20px;--sk-shape-xl:28px;--sk-shape-xl-plus:32px;--sk-shape-2xl:48px;--sk-shape-full:9999px;--sk-shape-arch:24px;--sk-shape-arch-foot:2px;--sk-touch-min:48px;--sk-nav-bar:64px;--sk-nav-rail:96px;--sk-nav-drawer:248px;--sk-bp-medium:600px;--sk-bp-expanded:840px;--sk-bp-large:1240px;--sk-content-max:1360px;--sk-dur-fast-spatial:360ms;--sk-dur-default-spatial:440ms;--sk-dur-slow-spatial:600ms;--sk-dur-fast-effects:160ms;--sk-dur-default-effects:240ms;--sk-dur-slow-effects:340ms;--sk-dur-standard-fast:160ms;--sk-dur-standard-default:220ms;--sk-state-hover:0.08;--sk-state-focus:0.1;--sk-state-pressed:0.1;--sk-state-disabled:0.38;--font-brand:"Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;--font-plain:"Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", system-ui, sans-serif;}
+.sk[data-theme="dark"]{color-scheme:dark;--sk-surface:#1a1917;--sk-surface-raised:#23211e;--sk-surface-sunk:#141311;--sk-surface-hover:#2d2a26;--sk-surface-pressed:#37332e;--sk-on-surface:#ece8e0;--sk-on-surface-variant:#b3ab9e;--sk-outline:#7d7569;--sk-outline-variant:#3a3631;--sk-primary:#ece8e0;--sk-on-primary:#1a1917;--sk-primary-hover:#d9d4ca;--sk-secondary-container:#3a3826;--sk-on-secondary-container:#e6e4c4;--sk-tertiary:#e6e67a;--sk-on-tertiary:#232121;--sk-tertiary-container:#3f3e29;--sk-on-tertiary-container:#e6e67a;--sk-error:#f2a59f;--sk-on-error:#1a1917;--sk-error-container:#3d1f1c;--sk-on-error-container:#f2a59f;--sk-success:#7fcf9c;--sk-success-container:#1d3326;--sk-on-success-container:#7fcf9c;--sk-warning:#e8c26a;--sk-warning-container:#3a3018;--sk-on-warning-container:#e8c26a;--sk-info:#9dbcf2;--sk-info-container:#1d2a40;--sk-on-info-container:#9dbcf2;--sk-focus:var(--sk-on-surface);--sk-scrim:rgba(0,0,0,0.6);--sk-season-spring:#e6e67a;--sk-season-spring-wash:#3f3e29;--sk-season-summer:#fff163;--sk-season-summer-wash:#434025;--sk-season-autumn:#f3c322;--sk-season-autumn-wash:#413819;--sk-season-winter:#f5dfa0;--sk-season-winter-wash:#413d30;}
+.sk .display-large{font-family:var(--font-brand);font-size:57px;line-height:64px;font-weight:500;letter-spacing:0em;margin:0}
+.sk .display-medium{font-family:var(--font-brand);font-size:45px;line-height:52px;font-weight:500;letter-spacing:0em;margin:0}
+.sk .display-small{font-family:var(--font-brand);font-size:36px;line-height:44px;font-weight:500;letter-spacing:0.04em;margin:0}
+.sk .headline-medium{font-family:var(--font-brand);font-size:28px;line-height:36px;font-weight:500;letter-spacing:0.02em;margin:0}
+.sk .headline-small{font-family:var(--font-brand);font-size:24px;line-height:32px;font-weight:500;letter-spacing:0.02em;margin:0}
+.sk .title-large{font-family:var(--font-brand);font-size:22px;line-height:28px;font-weight:500;letter-spacing:0.02em;margin:0}
+.sk .title-medium{font-family:var(--font-brand);font-size:16px;line-height:24px;font-weight:700;letter-spacing:0.02em;margin:0}
+.sk .title-small{font-family:var(--font-brand);font-size:14px;line-height:20px;font-weight:700;letter-spacing:0.02em;margin:0}
+.sk .body-large{font-family:var(--font-plain);font-size:16px;line-height:24px;font-weight:400;letter-spacing:0.02em;margin:0}
+.sk .body-large-prose{font-family:var(--font-plain);font-size:16px;line-height:28px;font-weight:400;letter-spacing:0.02em;margin:0}
+.sk .body-medium{font-family:var(--font-plain);font-size:14px;line-height:20px;font-weight:400;letter-spacing:0.02em;margin:0}
+.sk .body-small{font-family:var(--font-plain);font-size:12px;line-height:16px;font-weight:400;letter-spacing:0.02em;margin:0}
+.sk .label-large{font-family:var(--font-plain);font-size:14px;line-height:20px;font-weight:500;letter-spacing:0em;margin:0}
+.sk .label-medium{font-family:var(--font-plain);font-size:12px;line-height:16px;font-weight:500;letter-spacing:0em;margin:0}
+.sk .label-small{font-family:var(--font-plain);font-size:11px;line-height:16px;font-weight:500;letter-spacing:0.12em;margin:0}
+/* 白金の運営 — 運営画面の共通スタイル（質問箱・ふだまる 共通）
+   tokens.css（色・角丸・余白・文字の段）の後に読み込む。クラスはすべて .sk- で始まる。
+   色の値はここに書かない。必ず var(--sk-…) の役割で参照する。 */
+
+/* ---------- 動き（spring の linear() 近似。tokens.json には曲線を置けないのでここに置く） ---------- */
+.sk {
+  --sk-spring-fast-spatial: linear(0, .075, .249, .458, .659, .827, .952, 1.034, 1.078, 1.094, 1.091, 1.076, 1.056, 1.037, 1.02, 1.007, .998, .993, .991, .991, .992, .994, .996, .998, 1);
+  --sk-spring-default-spatial: linear(0, .052, .17, .316, .464, .598, .712, .804, .875, .927, .964, .988, 1.003, 1.011, 1.014, 1.015, 1.014, 1.012, 1.01, 1.008, 1.006, 1.004, 1.003, 1.002, 1);
+  --sk-spring-effects: linear(0, .058, .18, .321, .455, .573, .671, .75, .812, .86, .897, .924, .945, .96, .971, .979, .985, .989, .992, .994, .996, .997, .998, .999, 1);
+  /* Standard（ζ0.9）：慎重な場面。ほぼ弾まない */
+  --sk-spring-standard: linear(0, .025, .088, .171, .264, .359, .45, .536, .613, .681, .74, .79, .833, .868, .898, .921, .94, .955, .967, .977, .984, .989, .993, .996, 1);
+}
+
+/* ---------- 季節の光：data-season で sk-tertiary だけが変わる ---------- */
+:where(html[data-season=spring]) .sk, .sk[data-season=spring] { --sk-tertiary: var(--sk-season-spring); --sk-tertiary-container: var(--sk-season-spring-wash); }
+:where(html[data-season=summer]) .sk, .sk[data-season=summer] { --sk-tertiary: var(--sk-season-summer); --sk-tertiary-container: var(--sk-season-summer-wash); }
+:where(html[data-season=autumn]) .sk, .sk[data-season=autumn] { --sk-tertiary: var(--sk-season-autumn); --sk-tertiary-container: var(--sk-season-autumn-wash); }
+:where(html[data-season=winter]) .sk, .sk[data-season=winter] { --sk-tertiary: var(--sk-season-winter); --sk-tertiary-container: var(--sk-season-winter-wash); }
+.sk[data-theme=dark][data-season] { --sk-on-tertiary-container: var(--sk-tertiary); }
+
+/* ---------- 土台 ---------- */
+.sk { background: var(--sk-surface); color: var(--sk-on-surface); font: 400 14px/20px var(--font-plain); letter-spacing: .02em; -webkit-font-smoothing: antialiased; }
+.sk *, .sk *::before, .sk *::after { box-sizing: border-box; }
+/* :where で詳細度を 0 にし、部品のクラスの色・文字を上書きしない */
+:where(.sk) :where(button, input, select, textarea) { font: inherit; color: inherit; letter-spacing: 0; }
+.sk :focus-visible { outline: 3px solid var(--sk-focus); outline-offset: 2px; }
+.sk-soft { color: var(--sk-on-surface-variant); }
+.sk-num { font-variant-numeric: tabular-nums; }
+.sk-eyebrow { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: .12em; color: var(--sk-on-surface-variant); }
+.sk-icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sk-icon.sm { width: 18px; height: 18px; }
+
+/* ---------- ボタン：押せるピル。押すと角丸が一段小さくなる ---------- */
+.sk-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: var(--sk-shape-full); background: var(--sk-primary); color: var(--sk-on-primary); font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; cursor: pointer; text-decoration: none;
+  transition: border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+.sk-btn:hover { background: var(--sk-primary-hover); }
+.sk-btn:active { border-radius: var(--sk-shape-lg); }
+.sk-btn.sm { min-height: 40px; padding: 0 16px; }
+.sk-btn.sm::before { content: ""; position: absolute; inset: -4px 0; }
+.sk-btn.sm:active { border-radius: var(--sk-shape-md); }
+.sk-btn.lg { min-height: 56px; padding: 0 32px; font-size: 16px; line-height: 24px; }
+.sk-btn.tonal { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); }
+.sk-btn.tonal:hover { background: color-mix(in srgb, var(--sk-on-secondary-container) 8%, var(--sk-secondary-container)); }
+.sk-btn.outlined { background: transparent; color: var(--sk-on-surface); border-color: var(--sk-outline); }
+.sk-btn.outlined:hover, .sk-btn.text:hover { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); }
+.sk-btn.text { background: transparent; color: var(--sk-on-surface); padding: 0 12px; }
+.sk-btn.danger { background: var(--sk-error); color: var(--sk-on-error); }
+.sk-btn.danger:hover { background: color-mix(in srgb, var(--sk-on-error) 10%, var(--sk-error)); }
+.sk-btn.danger-outlined { background: transparent; color: var(--sk-error); border-color: var(--sk-error); }
+.sk-btn.danger-outlined:hover { background: var(--sk-error-container); }
+/* 墨の上の主ボタンは季節の光（ヒーローの中だけ） */
+.sk-hero .sk-btn:not(.text):not(.outlined) { background: var(--sk-tertiary); color: var(--sk-on-tertiary); }
+.sk-btn:disabled, .sk-btn[aria-disabled=true] { background: var(--sk-surface-pressed); color: var(--sk-on-surface-variant); border-color: transparent; cursor: not-allowed; }
+.sk-btn.text:disabled { background: transparent; }
+
+.sk-icon-btn { position: relative; display: inline-grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--sk-shape-full); background: transparent; color: var(--sk-on-surface-variant); cursor: pointer;
+  transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-icon-btn:hover { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); color: var(--sk-on-surface); }
+.sk-icon-btn:active { border-radius: var(--sk-shape-md); }
+.sk-icon-btn[aria-pressed=true] { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); }
+.sk-icon-btn:disabled { opacity: .38; cursor: not-allowed; }
+
+/* ---------- FAB：季節の光は一番大事な操作にだけ ---------- */
+.sk-fab { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-width: 56px; height: 56px; padding: 0 20px 0 16px; border: 0; border-radius: var(--sk-shape-lg); background: var(--sk-tertiary); color: var(--sk-on-tertiary); font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; cursor: pointer; box-shadow: var(--sk-elev-float); text-decoration: none;
+  transition: border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), transform var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-fab:active { border-radius: var(--sk-shape-md); transform: scale(.96); }
+.sk-fab.icon-only { width: 56px; padding: 0; }
+.sk-fab.lg { height: 80px; padding: 0 32px 0 24px; border-radius: var(--sk-shape-xl); font-size: 16px; line-height: 24px; }
+.sk-fab.lg:active { border-radius: var(--sk-shape-lg-plus); }
+.sk-fab:disabled { background: var(--sk-surface-pressed); color: var(--sk-on-surface-variant); box-shadow: none; cursor: not-allowed; transform: none; }
+
+/* ---------- ナビゲーション：840px 以上は展開レール、600〜839 はレール、600 未満は下部バー ---------- */
+.sk-nav { display: flex; flex-direction: column; gap: 4px; width: 248px; padding: 24px 12px; background: var(--sk-surface-sunk); }
+.sk-nav-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--sk-shape-full); background: transparent; color: var(--sk-on-surface-variant); font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; cursor: pointer; text-align: left;
+  transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-nav-item:hover { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); color: var(--sk-on-surface); }
+.sk-nav-item:active { border-radius: var(--sk-shape-lg); }
+.sk-nav-item[aria-current=page] { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); font-weight: 700; }
+.sk-nav-item .sk-badge { margin-left: auto; }
+.sk-nav-item .lbl-s { display: none; }
+.sk-nav.rail { width: 96px; padding: 16px 0; align-items: center; gap: 12px; }
+.sk-nav.bar { width: 100%; height: 64px; padding: 0 8px; flex-direction: row; justify-content: space-around; gap: 0; background: var(--sk-surface-raised); box-shadow: 0 -1px 0 var(--sk-outline-variant); }
+.sk-nav.rail .sk-nav-item, .sk-nav.bar .sk-nav-item { flex-direction: column; justify-content: center; gap: 4px; width: 80px; min-height: 56px; padding: 0; background: none; border-radius: var(--sk-shape-lg); }
+.sk-nav.rail .sk-nav-item .lbl, .sk-nav.bar .sk-nav-item .lbl { display: none; }
+.sk-nav.rail .sk-nav-item .lbl-s, .sk-nav.bar .sk-nav-item .lbl-s { display: inline; font-size: 12px; line-height: 16px; font-weight: 500; }
+.sk-nav.rail .sk-nav-item[aria-current=page] .lbl-s, .sk-nav.bar .sk-nav-item[aria-current=page] .lbl-s { font-weight: 700; color: var(--sk-on-surface); }
+.sk-nav.rail .sk-nav-item .sk-icon, .sk-nav.bar .sk-nav-item .sk-icon { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--sk-shape-full); transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), transform var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-nav.rail .sk-nav-item:hover .sk-icon, .sk-nav.bar .sk-nav-item:hover .sk-icon { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); }
+.sk-nav.rail .sk-nav-item[aria-current=page] .sk-icon, .sk-nav.bar .sk-nav-item[aria-current=page] .sk-icon { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); }
+.sk-nav.rail .sk-nav-item:active .sk-icon, .sk-nav.bar .sk-nav-item:active .sk-icon { transform: scale(.94); }
+.sk-nav.bar .sk-nav-item { flex: 1; width: auto; max-width: 96px; }
+.sk-badge { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--sk-shape-full); background: var(--sk-error); color: var(--sk-on-error); font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------- カード：影をつけず、紙の濃淡で分ける ---------- */
+.sk-card { background: var(--sk-surface-raised); border-radius: var(--sk-shape-lg); padding: 24px; }
+.sk-card.sunk { background: var(--sk-surface-sunk); }
+.sk-card.outlined { background: var(--sk-surface); border: 1px solid var(--sk-outline-variant); }
+button.sk-card, a.sk-card { display: block; width: 100%; border: 0; text-align: left; color: inherit; text-decoration: none; cursor: pointer;
+  transition: border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), background-color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+button.sk-card:hover, a.sk-card:hover { background: var(--sk-surface-hover); border-radius: var(--sk-shape-lg-plus); }
+button.sk-card:active, a.sk-card:active { border-radius: var(--sk-shape-md); }
+.sk-kpi { display: grid; gap: 4px; background: var(--sk-surface-raised); border-radius: var(--sk-shape-lg); padding: 16px; }
+.sk-kpi .h { display: flex; align-items: center; gap: 8px; color: var(--sk-on-surface-variant); }
+/* ヒーロー：画面に一枚だけの主役。墨の地に Shirokane のアーチ */
+.sk-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 24px; padding: 32px; border-radius: var(--sk-shape-arch) var(--sk-shape-arch) var(--sk-shape-arch-foot) var(--sk-shape-arch-foot); background: var(--sk-primary); color: var(--sk-on-primary); }
+.sk-hero .sk-soft { color: color-mix(in srgb, var(--sk-on-primary) 72%, transparent); }
+.sk-hero .accent { color: var(--sk-tertiary); }
+/* ダークでは墨（sk-primary）が明るい色になり、季節の光が乗らない。ヒーローは手前の紙にして、光を文字とボタンに残す */
+.sk[data-theme=dark] .sk-hero { background: var(--sk-surface-raised); color: var(--sk-on-surface); }
+.sk[data-theme=dark] .sk-hero .sk-soft { color: var(--sk-on-surface-variant); }
+
+/* ---------- フォルダ：つまみのついた紙挟み（両サービスに既にある形を一つに） ---------- */
+.sk-folder { position: relative; margin-top: 16px; padding: 16px 24px 8px; border: 1px solid var(--sk-outline-variant); border-radius: var(--sk-shape-arch-foot) var(--sk-shape-arch) var(--sk-shape-arch) var(--sk-shape-arch); background: var(--sk-surface-raised); }
+.sk-folder::before { content: ""; position: absolute; left: -1px; top: -16px; width: 42%; max-width: 240px; height: 16px; border: 1px solid var(--sk-outline-variant); border-bottom: 0; border-radius: var(--sk-shape-lg) var(--sk-shape-lg) 0 0; background: inherit; }
+.sk-folder.live { background: var(--sk-tertiary-container); }
+.sk-folder-head { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.sk-folder-rows { list-style: none; margin: 8px 0 0; padding: 0; }
+
+/* ---------- リスト項目：1行 56、hover 12・押下／選択 16 ---------- */
+.sk-list-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-top: 1px solid var(--sk-outline-variant); border-radius: 0; background: transparent; color: var(--sk-on-surface); text-align: left; cursor: pointer;
+  transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-list-item.two-line { min-height: 72px; }
+.sk-list-item:hover { background: color-mix(in srgb, var(--sk-on-surface) 6%, transparent); border-radius: var(--sk-shape-md); }
+.sk-list-item:active, .sk-list-item[aria-current=true] { border-radius: var(--sk-shape-lg); }
+.sk-list-item[aria-current=true] { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); font-weight: 700; }
+.sk-list-item .lead { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--sk-shape-md); background: var(--sk-surface-sunk); }
+.sk-list-item .tx { display: grid; min-width: 0; }
+.sk-list-item .tx > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 絞り込みのチップ：選択で 8 → 16、チェックの印も出す ---------- */
+.sk-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-chip { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 16px; border: 1px solid var(--sk-outline); border-radius: var(--sk-shape-sm); background: transparent; color: var(--sk-on-surface); font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: border-radius var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), background-color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+.sk-chip::before { content: ""; position: absolute; inset: -8px 0; }
+.sk-chip:hover { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); }
+.sk-chip[aria-pressed=true] { border-color: transparent; border-radius: var(--sk-shape-lg); background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); font-weight: 700; padding-left: 12px; }
+.sk-chip[aria-pressed=true]::after { content: ""; order: -1; width: 10px; height: 5px; margin: -3px 0 0 2px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.sk-chip .n { color: var(--sk-on-surface-variant); font-variant-numeric: tabular-nums; font-weight: 500; }
+.sk-chip[aria-pressed=true] .n { color: inherit; }
+
+/* ---------- セグメント（タブ）：溝の中の選択 ---------- */
+.sk-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--sk-shape-full); background: var(--sk-surface-sunk); }
+.sk-seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--sk-shape-full); background: transparent; color: var(--sk-on-surface-variant); font-size: 14px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+.sk-seg > button:hover { color: var(--sk-on-surface); }
+.sk-seg > button[aria-selected=true] { background: var(--sk-surface-raised); color: var(--sk-on-surface); font-weight: 700; }
+.sk-seg.full { display: flex; width: 100%; }
+.sk-seg.full > button { flex: 1; }
+
+/* ---------- 状態バッジ：押せないものは角（8）。色＋印＋言葉 ---------- */
+.sk-status { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px; border-radius: var(--sk-shape-sm); background: var(--sk-surface-sunk); color: var(--sk-on-surface-variant); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.sk-status.md { min-height: 32px; padding: 0 12px; font-size: 14px; line-height: 20px; }
+.sk-status::before { content: ""; width: 6px; height: 6px; border-radius: var(--sk-shape-full); background: currentColor; flex: none; }
+.sk-status.has-icon::before { display: none; }
+.sk-status.live { background: var(--sk-success-container); color: var(--sk-on-success-container); }
+.sk-status.soon, .sk-status.talk { background: var(--sk-info-container); color: var(--sk-on-info-container); }
+.sk-status.hold { background: var(--sk-warning-container); color: var(--sk-on-warning-container); }
+.sk-status.error { background: var(--sk-error-container); color: var(--sk-on-error-container); }
+.sk-status.call { background: var(--sk-tertiary); color: var(--sk-on-tertiary); }
+
+/* ---------- 知らせ：帯（ページ内）とスナックバー（浮く） ---------- */
+.sk-notice { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; border-radius: var(--sk-shape-lg); background: var(--sk-surface-sunk); color: var(--sk-on-surface); font-size: 14px; line-height: 20px; }
+.sk-notice > .msg { flex: 1; display: grid; gap: 2px; }
+.sk-notice.info { background: var(--sk-info-container); color: var(--sk-on-info-container); }
+.sk-notice.warn { background: var(--sk-warning-container); color: var(--sk-on-warning-container); }
+.sk-notice.error { background: var(--sk-error-container); color: var(--sk-on-error-container); }
+.sk-notice.ok { background: var(--sk-success-container); color: var(--sk-on-success-container); }
+.sk-notice.new { background: var(--sk-tertiary-container); color: var(--sk-on-tertiary-container); }
+.sk-snack { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; max-width: calc(100vw - 32px); padding: 4px 8px 4px 16px; border-radius: var(--sk-shape-xs); background: var(--sk-primary); color: var(--sk-on-primary); box-shadow: var(--sk-elev-overlay); font-size: 14px; line-height: 20px; }
+.sk-snack .sk-btn.text { color: var(--sk-tertiary); font-weight: 700; }
+.sk[data-theme=dark] .sk-snack .sk-btn.text { color: var(--sk-on-primary); }
+.sk-snack .sk-btn.text:hover { background: color-mix(in srgb, var(--sk-on-primary) 10%, transparent); }
+.sk-snack.floating { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; z-index: 40;
+  transition: transform var(--sk-dur-default-spatial) var(--sk-spring-default-spatial), opacity var(--sk-dur-default-effects) var(--sk-spring-effects); }
+.sk-snack.floating.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+
+/* ---------- ダイアログ・シート ---------- */
+.sk-scrim { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: var(--sk-scrim); animation: sk-fade var(--sk-dur-default-effects) var(--sk-spring-effects); }
+.sk-dialog { width: 100%; max-width: 560px; max-height: 90dvh; overflow-y: auto; display: grid; gap: 16px; padding: 24px; border-radius: var(--sk-shape-xl); background: var(--sk-surface-raised); color: var(--sk-on-surface); box-shadow: var(--sk-elev-overlay); animation: sk-enter var(--sk-dur-default-spatial) var(--sk-spring-default-spatial); }
+.sk-dialog.caution { animation: sk-enter var(--sk-dur-standard-default) var(--sk-spring-standard); }
+.sk-dialog .ops { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.sk-dialog.sheet { align-self: end; max-width: 640px; border-radius: var(--sk-shape-xl) var(--sk-shape-xl) 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+
+/* ---------- 入力：M3 の outlined text field（角 4・高さ 56・文字 16） ---------- */
+.sk-field { display: grid; gap: 8px; }
+.sk-field > label { font-size: 14px; line-height: 20px; font-weight: 500; }
+.sk-field .help { font-size: 12px; line-height: 16px; color: var(--sk-on-surface-variant); }
+.sk-field .err { font-size: 12px; line-height: 16px; color: var(--sk-error); display: flex; gap: 4px; align-items: center; }
+.sk-input, .sk-select, .sk-textarea { width: 100%; min-height: 56px; padding: 0 16px; border: 1px solid var(--sk-outline); border-radius: var(--sk-shape-xs); background: var(--sk-surface-raised); color: var(--sk-on-surface); font-size: 16px; line-height: 24px; }
+.sk-textarea { min-height: 112px; padding: 16px; resize: vertical; line-height: 28px; }
+.sk-input:hover, .sk-select:hover, .sk-textarea:hover { border-color: var(--sk-on-surface); }
+.sk-input:focus, .sk-select:focus, .sk-textarea:focus { outline: 0; border-color: var(--sk-on-surface); box-shadow: inset 0 0 0 1px var(--sk-on-surface); }
+.sk-input[aria-invalid=true] { border-color: var(--sk-error); box-shadow: inset 0 0 0 1px var(--sk-error); }
+.sk-input::placeholder, .sk-textarea::placeholder { color: var(--sk-on-surface-variant); }
+.sk-switch { position: relative; flex: none; width: 52px; height: 32px; padding: 0; border: 2px solid var(--sk-outline); border-radius: var(--sk-shape-full); background: var(--sk-surface-hover); cursor: pointer; }
+.sk-switch::before { content: ""; position: absolute; inset: -8px -2px; }
+.sk-switch > span { position: absolute; left: 6px; top: 50%; width: 16px; height: 16px; border-radius: var(--sk-shape-full); background: var(--sk-outline); transform: translateY(-50%);
+  transition: left var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), width var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), height var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial), background-color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+.sk-switch[aria-checked=true] { background: var(--sk-primary); border-color: var(--sk-primary); }
+.sk-switch[aria-checked=true] > span { left: 22px; width: 24px; height: 24px; background: var(--sk-on-primary); }
+.sk-switch:disabled { opacity: .38; cursor: not-allowed; }
+
+/* ---------- マイクロセレブレーション：完了・お気に入り（強の場面だけ） ---------- */
+.sk-celebrate { position: relative; }
+.sk-celebrate.on > svg { animation: sk-pop var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.sk-celebrate.on::after { content: ""; position: absolute; inset: 4px; border: 2px solid currentColor; border-radius: var(--sk-shape-full); pointer-events: none; animation: sk-ring var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial) forwards, sk-out var(--sk-dur-default-effects) var(--sk-spring-effects) 130ms forwards; }
+.sk-done { position: relative; display: grid; place-items: center; min-height: 160px; border-radius: var(--sk-shape-lg-plus); background: var(--sk-success-container); color: var(--sk-on-success-container); overflow: hidden; }
+.sk-done .ck { display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--sk-shape-full); background: var(--sk-success); color: var(--sk-surface-raised); animation: sk-pop var(--sk-dur-default-spatial) var(--sk-spring-fast-spatial) both; }
+.sk-done .ck svg { width: 40px; height: 40px; stroke-width: 3; }
+
+@keyframes sk-enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes sk-fade { from { opacity: 0; } }
+@keyframes sk-out { to { opacity: 0; } }
+@keyframes sk-pop { from { transform: scale(.5) rotate(-14deg); } }
+@keyframes sk-ring { from { transform: scale(.6); } to { transform: scale(1.5); } }
+
+/* ---------- 動きを減らす：移動と拡大縮小を止め、色と不透明度だけ残す ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .sk *, .sk *::before, .sk *::after, .sk-btn, .sk-fab, .sk-chip, .sk-nav-item, .sk-list-item, .sk-switch > span, .sk-snack { transition-property: background-color, color, opacity, border-color !important; }
+  .sk-fab:active, .sk-nav-item:active .sk-icon { transform: none; }
+  .sk-dialog, .sk-dialog.caution, .sk-done .ck, .sk-celebrate.on > svg { animation: sk-fade var(--sk-dur-default-effects) linear; }
+  .sk-celebrate.on::after { animation: sk-out var(--sk-dur-default-effects) linear forwards; transform: none; }
+  .sk-snack.floating { transform: translate(-50%, 0); }
+}
+
+
+/* =====================================================================
+   運営画面の骨組み（めいがく といばこ・ふだまる 共通）
+   1 つの <nav class="sk-nav adm-nav"> が、幅に応じて
+   840px 以上：展開ドロワー（248）／600〜839px：レール（96）／600px 未満：下部バー
+   に形を変える。ブランドは「場所があればロゴタイプ、狭ければシンボル」。
+   ===================================================================== */
+.adm-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); align-items: start; min-height: 100dvh; }
+.adm-nav { position: sticky; top: 0; width: auto; height: 100dvh; overflow-x: hidden; overflow-y: auto; padding: 24px 12px 16px; }
+.adm-main { min-width: 0; width: 100%; max-width: 1360px; padding: 0 32px 48px; }
+
+/* ブランド：ドロワーはロゴタイプ＋「運営管理」、レールはシンボルだけ */
+.adm-brand { display: grid; justify-items: start; gap: 2px; margin: 0 0 16px; padding: 0 12px 0 8px; border-radius: var(--sk-shape-lg); color: inherit; text-decoration: none; }
+.adm-brand .sk-eyebrow { padding-left: 12px; }
+.adm-lockup { display: block; width: auto; height: 48px; }
+.adm-logotype { display: block; width: auto; height: 40px; margin: 6px 0 4px 12px; color: var(--sk-on-surface); }
+.adm-symbol { display: none; width: auto; height: 28px; }
+.adm-fab { align-self: flex-start; margin: 0 0 16px 4px; }
+.adm-fab .sk-icon { width: 24px; height: 24px; }
+.adm-nav-items { display: flex; flex-direction: column; gap: 4px; }
+.adm-nav .sk-nav-item:disabled { color: color-mix(in srgb, var(--sk-on-surface) 38%, transparent); background: none; cursor: default; }
+.adm-nav-spacer { flex: 1; min-height: 16px; }
+/* 大学のロゴ：ドロワーは英字つきの 2 行、レールはシンボル */
+.adm-univ { display: block; flex: none; width: auto; }
+.adm-univ.lockup { height: 36px; margin: 0 0 0 16px; align-self: flex-start; }
+.adm-univ.symbol { display: none; height: 26px; }
+.adm-acct { display: flex; align-items: center; gap: 12px; align-self: stretch; min-height: 56px; margin-top: 16px; padding: 8px 12px; border: 0; border-radius: var(--sk-shape-lg); background: none; color: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects); }
+.adm-acct:hover { background: var(--sk-surface-hover); }
+.adm-avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--sk-shape-full); background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.adm-acct-text { display: grid; flex: 1; min-width: 0; }
+.adm-acct-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-acct > .sk-icon { width: 18px; height: 18px; color: var(--sk-on-surface-variant); }
+
+/* スマホの上の帯：サービスの印・運営管理・大学のシンボル（離して置く） */
+.adm-phonebrand { display: none; }
+.adm-phonebrand .adm-symbol, .adm-phonebrand .adm-lockup { display: block; height: 24px; }
+.adm-phonebrand .adm-logotype { height: 24px; margin: 0; }
+.adm-phonebrand .adm-univ { height: 22px; margin: 0 0 0 auto; }
+
+/* 制作のクレジット（運営画面の一番下。ログイン画面には出さない） */
+.adm-credit { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--sk-outline-variant); }
+.adm-credit img { display: block; width: auto; height: 40px; }
+
+/* ---------- 600〜839px：レール ---------- */
+@media (max-width: 839.98px) {
+  .adm-shell { grid-template-columns: 96px minmax(0, 1fr); }
+  .adm-nav { align-items: center; gap: 12px; padding: 16px 0; }
+  .adm-brand { margin: 4px 0 0; padding: 4px; justify-items: center; }
+  .adm-brand .sk-eyebrow, .adm-nav .adm-lockup, .adm-nav .adm-logotype { display: none; }
+  .adm-nav .adm-symbol { display: block; }
+  .adm-fab { width: 56px; padding: 0; margin: 0; align-self: center; }
+  .adm-fab .adm-fab-label { display: none; }
+  .adm-nav-items { gap: 12px; }
+  .adm-nav .sk-nav-item { flex-direction: column; justify-content: center; gap: 4px; width: 80px; min-height: 56px; padding: 0; background: none; border-radius: var(--sk-shape-lg); }
+  .adm-nav .sk-nav-item .lbl { display: none; }
+  .adm-nav .sk-nav-item .lbl-s { display: inline; font-size: 12px; line-height: 16px; font-weight: 500; }
+  .adm-nav .sk-nav-item[aria-current=page] .lbl-s { font-weight: 700; color: var(--sk-on-surface); }
+  .adm-nav .sk-nav-item .sk-icon { width: 56px; height: 32px; padding: 4px 16px; border-radius: var(--sk-shape-full); transition: background-color var(--sk-dur-fast-effects) var(--sk-spring-effects), transform var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+  .adm-nav .sk-nav-item:hover .sk-icon { background: color-mix(in srgb, var(--sk-on-surface) 8%, transparent); }
+  .adm-nav .sk-nav-item[aria-current=page] .sk-icon { background: var(--sk-secondary-container); color: var(--sk-on-secondary-container); }
+  .adm-nav .sk-nav-item:active .sk-icon { transform: scale(.94); }
+  .adm-nav .sk-nav-item .sk-badge { position: absolute; margin: -28px 0 0 28px; }
+  .adm-nav .sk-nav-item { position: relative; }
+  .adm-univ.lockup { display: none; }
+  .adm-univ.symbol { display: block; margin: 0 auto; align-self: center; }
+  .adm-acct { align-self: center; margin: 0; padding: 8px; border-radius: var(--sk-shape-full); }
+  .adm-acct-text, .adm-acct > .sk-icon { display: none; }
+  .adm-main { padding: 0 24px 48px; }
+}
+
+/* ---------- 600px 未満：下部バー ---------- */
+@media (max-width: 599.98px) {
+  .adm-shell { display: block; }
+  .adm-nav { position: fixed; z-index: 30; inset: auto 0 0 0; width: 100%; height: auto; flex-direction: row; align-items: stretch; gap: 0; padding: 4px 8px max(4px, env(safe-area-inset-bottom)); overflow: visible; background: var(--sk-surface-raised); box-shadow: 0 -1px 0 var(--sk-outline-variant); }
+  .adm-brand, .adm-nav-spacer, .adm-nav .adm-univ, .adm-acct { display: none; }
+  .adm-nav-items { flex: 1; flex-direction: row; justify-content: space-around; gap: 0; }
+  .adm-nav .sk-nav-item { flex: 1; width: auto; max-width: 96px; }
+  .adm-fab { position: fixed; z-index: 31; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .adm-main { padding: 0 16px calc(104px + env(safe-area-inset-bottom)); }
+  .adm-phonebrand { display: flex; align-items: center; gap: 8px; padding: 12px 0; margin-bottom: 4px; border-bottom: 1px solid var(--sk-outline-variant); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-nav .sk-nav-item:active .sk-icon { transform: none; }
+}
+
+/* =====================================================================
+   ホーム（ルーム／イベントとフォルダ）：ヒーロー・状態の切り替え・フォルダ
+   ===================================================================== */
+.adm-stack { display: grid; gap: 16px; }
+.adm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adm-full { flex-basis: 100%; }
+.adm-note { margin: 0; }
+.adm-hero-text { display: grid; gap: 8px; min-width: 0; }
+.adm-hero-text > * { min-width: 0; overflow-wrap: anywhere; }
+.adm-hero-ops { display: grid; gap: 8px; justify-items: stretch; }
+.sk-hero .adm-hero-ops .sk-btn.text { color: inherit; }
+.adm-heronum { display: flex; align-items: baseline; gap: 8px; }
+.adm-hero-more { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; }
+.adm-hero-more .sk-list-item { grid-template-columns: minmax(0, 1fr) auto; color: inherit; border-top-color: color-mix(in srgb, currentColor 20%, transparent); }
+.adm-hero-more .sk-list-item .sk-soft { color: inherit; opacity: .72; }
+.adm-nohero { justify-content: space-between; }
+.adm-nohero > * { min-width: 0; overflow-wrap: anywhere; }
+.adm-section-head { justify-content: space-between; margin-top: 8px; }
+.adm-section-head h2 { margin: 0; }
+.adm-empty { display: grid; justify-items: start; gap: 8px; }
+.adm-empty h3, .adm-empty p { margin: 0; }
+.adm-folders { display: grid; gap: 24px; }
+.adm-fold { width: 100%; border: 0; background: none; padding: 0; color: inherit; text-align: left; cursor: pointer; border-radius: var(--sk-shape-md); }
+.adm-fold-text { flex: 1; display: grid; min-width: 0; }
+.adm-chev { flex: none; transition: transform var(--sk-dur-fast-spatial) var(--sk-spring-fast-spatial); }
+.adm-fold[aria-expanded="true"] .adm-chev { transform: rotate(180deg); }
+.adm-rrow { display: flex; align-items: center; gap: 4px; }
+.adm-rrow .sk-list-item { flex: 1; min-width: 0; }
+.adm-fops { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px -12px 0; padding: 4px 0 8px; border-top: 1px solid var(--sk-outline-variant); }
+@media (max-width: 839.98px) {
+  .sk-hero { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599.98px) {
+  .sk-hero { padding: 24px; }
+  .sk-hero .sk-btn { width: 100%; }
+  .adm-section-head .sk-seg { width: 100%; min-width: 0; }
+  .adm-section-head .sk-seg > button { flex: 1 1 0; min-width: 0; padding: 0 8px; white-space: normal; }
+  .adm-fold .sk-status { display: none; }
+  .sk-folder { padding-left: 16px; padding-right: 12px; }
+  .adm-rrow .sk-list-item { grid-template-columns: auto minmax(0, 1fr); }
+  .adm-rrow .sk-list-item > .sk-status { display: none; }
+  .sk .headline-medium { font-size: 24px; line-height: 32px; }
+  .sk .display-large { font-size: 45px; line-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-chev { transition: none; }
+}

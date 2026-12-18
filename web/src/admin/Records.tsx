@@ -13,21 +13,14 @@ import { Chips } from './Chips';
 import { BoothStats, Stats, type StatBooth } from './Stats';
 import type { AdminEvent } from './Console';
 import type { AdminSession } from './session';
+import { RECORDS_VIEWS, type RecordsListId, type RecordsView } from './routes';
 import { useSnack } from './Snack';
 import { formatClock } from './time';
 
 const LIMIT = 200;
 
-type ListId = 'completed' | 'holding' | 'afterHold' | 'canceled';
-/** 画面の切り替え（URL の hash にも使う）。統計はこのチップから見る */
-export type RecordsView = ListId | 'stats';
-export const RECORDS_VIEWS: { id: RecordsView; label: string }[] = [
-  { id: 'completed', label: '対応終了' },
-  { id: 'holding', label: '保留中' },
-  { id: 'afterHold', label: '保留後キャンセル' },
-  { id: 'canceled', label: 'キャンセル' },
-  { id: 'stats', label: '統計' },
-];
+type ListId = RecordsListId;
+export { RECORDS_VIEWS, type RecordsView };
 
 const LISTS: { id: ListId; label: string; empty: string }[] = [
   { id: 'completed', label: '対応終了', empty: '対応を終えた方はまだいません。' },
