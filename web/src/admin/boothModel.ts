@@ -1,4 +1,4 @@
-// ブースの見せ方を1か所にまとめる（ダッシュボード・ブースの操作・記録で同じ名前・同じ状態にするため）。
+// ブースの見せ方を1か所にまとめる（今日・ブース・記録で同じ名前・同じ状態にするため）。
 // 学生ブース = 枠1つ。教員ブース = 教員相談の列（全学で1つ）を受け持つブース番号ごと
 // （ログインしている教員スタッフのブースと、本部の PC で運用するブース adminBooths）。
 import { FACULTY_SLOT_ID, type QueueDoc, type QueueEntry, type ServingEntry, type SkippedEntry, type SlotDoc, type StudentSlotDoc, type TicketDoc } from '@nt/shared';
