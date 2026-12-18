@@ -80,6 +80,26 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm.sk .btn, .adm.sk .btn2 { border-radius: var(--sk-shape-full); font-weight: 500; letter-spacing: .02em; }
 .adm.sk .btn:active, .adm.sk .btn2:active { border-radius: var(--sk-shape-lg); }
 .adm.sk .btn.out, .adm.sk .btn2 { border-color: var(--sk-outline); }
+/* 元の色の変数（--bg --ink --acc など）を共通の役割（--sk-*）につなぐ。季節の光とダーク（data-theme）が各画面にも効く */
+.adm.sk {
+  --bg: var(--sk-surface); --raised: var(--sk-surface-raised); --sunk: var(--sk-surface-sunk); --hi: var(--sk-surface-hover);
+  --rule: var(--sk-outline-variant); --rule2: var(--sk-outline); --ink: var(--sk-on-surface); --soft: var(--sk-on-surface-variant);
+  --acc: var(--sk-tertiary); --on-acc: var(--sk-on-tertiary); --sec: var(--sk-secondary-container); --on-sec: var(--sk-on-secondary-container);
+  --ok: var(--sk-success); --ok-w: var(--sk-success-container); --warn: var(--sk-warning); --warn-w: var(--sk-warning-container);
+  --bad: var(--sk-error); --bad-w: var(--sk-error-container); --info: var(--sk-info); --info-w: var(--sk-info-container); --focus: var(--sk-focus);
+}
+/* 今日・ブース：ヒーローは sk-hero（ダークでは墨を反転させず、一段明るい面に置く）、要対応の帯は sk-notice、状態は sk-status の色 */
+.adm.sk[data-theme="dark"] .hero { background: var(--sk-surface-raised); color: var(--sk-on-surface); }
+.adm.sk[data-theme="dark"] .hero .soft { color: var(--sk-on-surface-variant); }
+.adm.sk .hero .fab { box-shadow: none; }
+.adm.sk .pill { border-radius: var(--sk-shape-sm); border-color: var(--sk-outline-variant); }
+.adm.sk .alert { border-radius: var(--sk-shape-lg); background: var(--sk-error-container); color: var(--sk-on-error-container); }
+.adm.sk .alert.warn { background: var(--sk-warning-container); color: var(--sk-on-warning-container); }
+.adm.sk .st.st-call { background: var(--sk-tertiary); color: var(--sk-on-tertiary); }
+.adm.sk button.tile.s-calling:hover, .adm.sk .bi.s-calling:hover { background: color-mix(in srgb, var(--sk-on-tertiary) 6%, var(--sk-tertiary)); }
+.adm.sk .tile.s-calling .soft, .adm.sk .bi.s-calling .soft, .adm.sk .prow.s-calling .soft { color: color-mix(in srgb, var(--sk-on-tertiary) 72%, transparent); }
+.adm.sk .fchip { border-color: var(--sk-outline); font-weight: 500; }
+.adm.sk .fchip[aria-pressed="true"] { font-weight: 700; }
 /* 大学・Tetra のロゴは墨の SVG。ダークでは明るく反転する */
 .adm.sk[data-theme="dark"] .adm-univ, .adm.sk[data-theme="dark"] .adm-credit img { filter: invert(1) hue-rotate(180deg); }
 .adm .sk-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--sk-error); color: var(--sk-on-error); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }

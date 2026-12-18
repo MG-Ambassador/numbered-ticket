@@ -59,7 +59,7 @@ export function Today({
   const slots = useQuery<SlotDoc>(query(collection(session.db, paths.slots(eid)), orderBy('order')), `a-slots:${eid}`);
   const queues = useQuery<QueueDoc>(collection(session.db, `events/${eid}/queues`), `a-queues:${eid}`);
   const staff = useQuery<StaffDoc>(collection(session.db, `events/${eid}/staff`), `a-staff:${eid}`);
-  // 「いまの方」の呼び名用。有効な整理券だけ（ブースの操作と同じ1クエリ）。読めなくても番号は出せる
+  // 「いまの方」の呼び名用。有効な整理券だけ（ブースの画面と同じ1クエリ）。読めなくても番号は出せる
   const tickets = useQuery<TicketDoc>(
     query(collection(session.db, paths.tickets(eid)), where('state', 'in', [...ACTIVE_TICKET_STATES])),
     `a-tickets-active:${eid}`,
@@ -503,7 +503,7 @@ function Marks({ waiting, held }: { waiting: number; held: number }) {
   );
 }
 
-/** ブース盤の1枚。番号・表示名・状態・人の印（待ち人数、保留は点線）。押すとブースの操作へ */
+/** ブース盤の1枚。番号・表示名・状態・人の印（待ち人数、保留は点線）。押すとブースの画面へ */
 function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: string | undefined; bsPaused: boolean; onOpen: () => void }) {
   const waiting = x.waiting.length;
   const who = x.serving ? `${ticketNo(x.serving.number)} ${callName ? `${callName}さん` : ''}`.trim() : x.operator === 'none' ? '—' : '待機中';
