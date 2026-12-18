@@ -1,6 +1,6 @@
-// Room 一覧（管理画面の入口）。明学の質問箱の「ルームとフォルダ」と同じ組み立て:
-// 上に要約のカード（いま開場中の Room・数字・「続きから」「新しいイベント」）、その下にタブ（通常・アーカイブ・ごみ箱）と、
-// フォルダの形のカード（中に Room の行、下に「このフォルダにイベントを作る」「名前を変更」）。
+// イベントとフォルダ（管理画面の入口）。めいがく といばこの「ルームとフォルダ」と同じ部品（admin-ui.css の sk-*／adm-*）:
+// 上にいま開場中のイベントのヒーロー（なければ「続きから」の帯）、その下に 通常・アーカイブ・ごみ箱 の切り替えと、
+// フォルダの形のカード（中にイベントの行、下に「このフォルダにイベントを作る」「名前を変更」）。
 // フォルダはイベントの folder の値（setEventFolder で変える）。中身のないフォルダは持たない
 import { useMemo, useState, type FormEvent } from 'react';
 import type { EmptyTrashResponse } from '@nt/shared';
@@ -43,6 +43,9 @@ const folderOf = (e: AdminEvent) => (e.folder ?? '').trim();
 const dateOf = (e: AdminEvent) => formatJst(e.opensAt.toMillis()).slice(0, 10).replace(/-/g, '/');
 const kindLabel = (e: AdminEvent) => (e.kind === 'booth' ? 'ブース型' : e.kind === 'single' ? '単一型' : 'ブース＋教員');
 const kindIcon = (e: AdminEvent): AIconName => (e.kind === 'single' ? 'chat' : 'grid');
+/** 状態の印（admin-ui.css の sk-status の色）。受付停止中の開場は注意の色 */
+const statusTone = (e: AdminEvent) => (e.state === 'open' ? (e.paused ? 'hold' : 'live') : e.state === 'scheduled' ? 'soon' : '');
+const statusLabel = (e: AdminEvent) => (e.state === 'open' && e.paused ? '受付停止' : EVENT_STATE_LABELS[e.state]);
 
 /** フォルダの中の Room の開催日の幅（例: 2027/03/20 〜 03/21） */
 function dateRange(rooms: AdminEvent[]): string {
@@ -132,137 +135,148 @@ export function Rooms({
     }
   }
 
+  const others = openRooms.filter((e) => e.id !== hero?.id).sort(byUrgency);
+  const TAB_NOTE: Record<Tab, string> = {
+    active: '開場前・開場中のイベントです。フォルダを押すと開いたり閉じたりでき、行の右のフォルダの印から入れるフォルダを変えられます。',
+    archive:
+      '閉場したイベントは自動でここに入ります。閉場の1時間後に整理券などを消し、統計だけを残します。閉場から1時間のあいだは、開いて設定を変えたり、もう一度開場したりできます。不要になったイベントは、右の印からごみ箱に移せます。',
+    trash: 'アーカイブから移したイベントです。右の印からアーカイブに戻せます。空にすると、閉場後の削除が済んだイベントが統計も含めて完全に消え、元に戻せません（閉場から1時間以内のイベントは削除が済むまで残ります）。',
+  };
+
   return (
-    <div className="rooms">
+    <div className="rooms adm-stack">
       {confirmEl}
-      <section className="rsum" aria-label="ファイルの要約">
-        <div className="rsum-now">
-          <span className="ls soft">{openRooms.length > 0 ? `いま開場中・${openRooms.length}ファイル` : 'いま開場中のファイルはありません'}</span>
-          <span className="tl rsum-title">{hero?.title ?? 'まだファイルがありません'}</span>
-        </div>
-        <div className="rsum-figs">
-          <Fig value={openRooms.length} label="開場中" />
-          <Fig value={events.filter((e) => e.state === 'scheduled').length} label="開場前" />
-          <Fig value={folderNames.length} label="フォルダ" />
-          <Fig value={events.length} label="ファイル" />
-        </div>
-        <div className="rsum-ops">
+      {hero && hero.state === 'open' ? (
+        <section className="sk-hero adm-hero" aria-label="いま開場中のイベント">
+          <div className="adm-hero-text">
+            <span className="sk-eyebrow accent">いま開場中のイベント{openRooms.length > 1 ? `（${openRooms.length}件）` : ''}</span>
+            <h2 className="headline-medium">{hero.title}</h2>
+            <span className="sk-soft">{[folderOf(hero) || 'フォルダなし', `${formatClock(hero.opensAt.toMillis())}–${formatClock(hero.closesAt.toMillis())}`, kindLabel(hero)].join(' · ')}</span>
+          </div>
+          <div className="adm-hero-ops">
+            <button type="button" className="sk-btn lg" onClick={() => onOpen(hero.id)} aria-label={`${hero.title}を開く`}>
+              開く
+            </button>
+            {resume && resume.id !== hero.id && (
+              <button type="button" className="sk-btn text sm" onClick={() => onOpen(resume.id)}>
+                <AIcon name="back" className="sk-icon sm" />
+                続きから（{resume.title}）
+              </button>
+            )}
+          </div>
+          {others.length > 0 && (
+            <ul className="adm-hero-more" aria-label="ほかに開場中のイベント">
+              {others.map((e) => (
+                <li key={e.id}>
+                  <button type="button" className="sk-list-item" onClick={() => onOpen(e.id)} aria-label={`${e.title}を開く`}>
+                    <span className="tx">
+                      <span className="title-small">{e.title}</span>
+                      <span className="body-small sk-soft">{[folderOf(e) || 'フォルダなし', kindLabel(e)].join(' · ')}</span>
+                    </span>
+                    <span className="sk-status live">開場中</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <div className="sk-card sunk adm-row adm-nohero">
+          <span className="title-medium">{events.length === 0 ? 'まだイベントがありません' : 'いま開場中のイベントはありません'}</span>
           {resume && (
-            <button className="btn rsum-go" onClick={() => onOpen(resume.id)}>
-              <span className="rsum-go-t">続きから（{resume.title}）</span>
+            <button type="button" className="sk-btn tonal sm" onClick={() => onOpen(resume.id)}>
+              <AIcon name="back" className="sk-icon sm" />
+              続きから（{resume.title}）
             </button>
           )}
-          {canManage && (
-            <button className="btn out pc-only" onClick={() => onCreate(null)}>
-              <AIcon name="plus" />
-              新しいファイル
-            </button>
-          )}
+          <span className="body-small sk-soft adm-full">開場時刻になると自動で受付が始まり、ここに出ます。</span>
         </div>
-      </section>
+      )}
       {canManage && (
         <button className="pfab ph-only" onClick={() => onCreate(null)}>
           <AIcon name="plus" />
-          新しいファイル
+          イベントを作る
         </button>
       )}
 
-      <div className="rooms-h">
-        <h2 className="tm">ファイルの一覧</h2>
-        <span className="small soft pc-only">フォルダを押すと、中のファイルを開いたり閉じたりできます。ファイルの右のフォルダの印から、入れるフォルダを変えられます。</span>
-      </div>
-
-      <div className="rooms-bar">
-        <div className="rtabs" role="tablist" aria-label="ファイルの種類">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" className="rtab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-              {t.label} ({tabCount(t.id)})
-            </button>
-          ))}
-        </div>
-        <span className="sp" />
-        {canManage && events.length > 0 && (
-          <button className="btn text sm" onClick={() => setDialog({ kind: 'create' })}>
-            <AIcon name="folder" />
-            フォルダを作る
-          </button>
-        )}
-      </div>
-
-      {tab === 'archive' && (
-        <div className="trash-bar">
-          <span className="bm grow">
-            閉場したファイルは自動でここに入ります。閉場の1時間後に整理券などを消し、統計だけを残します。閉場から1時間のあいだは、開いて設定を変えたり、もう一度開場したりできます。不要になったファイルは、右の印からごみ箱に移せます。
-          </span>
-        </div>
-      )}
-
-      {tab === 'trash' && (
-        <div className="trash-bar">
-          <span className="bm grow">
-            アーカイブから移したファイルです。右の印からアーカイブに戻せます。空にすると、閉場後の削除が済んだファイルが統計も含めて完全に消え、元に戻せません（閉場から1時間以内のファイルは削除が済むまで残ります）。
-          </span>
-          {canEmpty && (
-            <button
-              className="btn danger-fill sm"
-              disabled={purgedTrash === 0}
-              onClick={() =>
-                confirm({
-                  title: 'ごみ箱を空にしますか',
-                  body: `ごみ箱の ${purgedTrash} 件（閉場後の削除が済んだもの）を、統計も含めて完全に削除します。元に戻せません。`,
-                  confirmLabel: '完全に削除する',
-                  danger: true,
-                  run: async () => {
-                    try {
-                      const res = await session.api<EmptyTrashResponse>({ op: 'emptyTrash' });
-                      snack(`ごみ箱を空にしました（${res.deleted}件）`);
-                    } catch (e) {
-                      snack(errorMessage(e));
-                    }
-                  },
-                })
-              }
-            >
-              <AIcon name="trash" />
-              ごみ箱を空にする
+      <div className="adm-row adm-section-head">
+        <h2 className="headline-small">イベントの一覧</h2>
+        <div className="adm-row">
+          <div className="sk-seg" role="tablist" aria-label="イベントの状態">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+                {t.label} {tabCount(t.id)}
+              </button>
+            ))}
+          </div>
+          {canManage && events.length > 0 && (
+            <button type="button" className="sk-btn text sm" onClick={() => setDialog({ kind: 'create' })}>
+              <AIcon name="folder" className="sk-icon sm" />
+              フォルダを作る
             </button>
           )}
+        </div>
+      </div>
+      <p className="body-medium sk-soft adm-note">{TAB_NOTE[tab]}</p>
+
+      {tab === 'trash' && canEmpty && (
+        <div className="adm-row">
+          <button
+            type="button"
+            className="sk-btn danger-outlined sm"
+            disabled={purgedTrash === 0}
+            onClick={() =>
+              confirm({
+                title: 'ごみ箱を空にしますか',
+                body: `ごみ箱の ${purgedTrash} 件（閉場後の削除が済んだもの）を、統計も含めて完全に削除します。元に戻せません。`,
+                confirmLabel: '完全に削除する',
+                danger: true,
+                run: async () => {
+                  try {
+                    const res = await session.api<EmptyTrashResponse>({ op: 'emptyTrash' });
+                    snack(`ごみ箱を空にしました（${res.deleted}件）`);
+                  } catch (e) {
+                    snack(errorMessage(e));
+                  }
+                },
+              })
+            }
+          >
+            <AIcon name="trash" className="sk-icon sm" />
+            ごみ箱を空にする
+          </button>
         </div>
       )}
 
       {groups.length === 0 && (
-        <p className="p soft">
-          {events.length === 0 ? 'ファイル（イベント）がありません。「新しいファイル」から始めてください。' : tab === 'trash' ? 'ごみ箱は空です。' : 'この中のファイルはありません。'}
-        </p>
+        <section className="sk-card adm-empty">
+          <AIcon name="folder" className="sk-icon" />
+          <h3 className="title-large">{events.length === 0 ? 'イベントがありません' : tab === 'trash' ? 'ごみ箱は空です' : 'この中のイベントはありません'}</h3>
+          {events.length === 0 && canManage && <p className="body-medium sk-soft">「イベントを作る」から始めてください。</p>}
+        </section>
       )}
 
-      <div className="folders">
+      <div className="adm-folders">
         {groups.map((g) => {
           const open = !collapsed.has(g.name);
           const live = g.rooms.filter((e) => e.state === 'open').length;
-          const here = g.rooms.some((e) => e.id === currentId);
           const bodyId = `fold-${g.name || 'unfiled'}`;
+          const label = g.name || 'フォルダなし';
           return (
-            <section key={g.name || '__unfiled'} className={`fcard${here ? ' here' : ''}`} aria-label={g.name || 'フォルダなし'}>
-              <button className="fcard-h" aria-expanded={open} aria-controls={bodyId} onClick={() => toggle(g.name)}>
-                <span className="fcard-name">
-                  <AIcon name="folder" />
-                  <span className="tl">{g.name || 'フォルダなし'}</span>
+            <section key={g.name || '__unfiled'} className={`sk-folder${live > 0 ? ' live' : ''}`} aria-label={label}>
+              <button type="button" className="sk-folder-head adm-fold" aria-expanded={open} aria-controls={bodyId} onClick={() => toggle(g.name)}>
+                <AIcon name="folder" className="sk-icon" />
+                <span className="adm-fold-text">
+                  <span className="title-large">{label}</span>
+                  <span className="body-small sk-soft">
+                    {dateRange(g.rooms)}　イベント {g.rooms.length}
+                  </span>
                 </span>
-                <span className={`chev${open ? ' on' : ''}`} aria-hidden="true">
-                  <AIcon name="chev" />
-                </span>
-                {live > 0 && <span className="pill live lm">開場中</span>}
+                {live > 0 && <span className="sk-status live">開場中 {live}</span>}
+                <AIcon name="down" className="sk-icon adm-chev" />
               </button>
-              <div className="fcard-meta lm soft">
-                <span className="num">{dateRange(g.rooms)}</span>
-                <span>
-                  ファイル {g.rooms.length}
-                  {live > 0 && `　開場中 ${live}`}
-                </span>
-              </div>
               {open && (
-                <ul className="rrows" id={bodyId}>
+                <ul className="sk-folder-rows" id={bodyId}>
                   {g.rooms.map((e) => (
                     <RoomRow
                       key={e.id}
@@ -276,17 +290,17 @@ export function Rooms({
                   ))}
                 </ul>
               )}
-              {canManage && (tab === 'active' || g.name) && (
-                <div className="fcard-ops">
+              {open && canManage && (tab === 'active' || g.name) && (
+                <div className="adm-fops">
                   {tab === 'active' && (
-                    <button className="btn text sm" onClick={() => onCreate(g.name || null)}>
-                      <AIcon name="plus" />
-                      {g.name ? 'このフォルダにファイルを作る' : 'ファイルを作る'}
+                    <button type="button" className="sk-btn text sm" onClick={() => onCreate(g.name || null)}>
+                      <AIcon name="plus" className="sk-icon sm" />
+                      {g.name ? 'このフォルダにイベントを作る' : 'イベントを作る'}
                     </button>
                   )}
                   {g.name && (
-                    <button className="btn text sm" onClick={() => setDialog({ kind: 'rename', folder: g.name })}>
-                      <AIcon name="pen" />
+                    <button type="button" className="sk-btn text sm" onClick={() => setDialog({ kind: 'rename', folder: g.name })}>
+                      <AIcon name="pen" className="sk-icon sm" />
                       名前を変更
                     </button>
                   )}
@@ -314,7 +328,7 @@ export function Rooms({
       {dialog?.kind === 'create' && (
         <FolderDialog
           title="フォルダを作る"
-          lead="フォルダの名前と、入れるファイルを選びます。"
+          lead="フォルダの名前と、入れるイベントを選びます。"
           folders={[]}
           initial=""
           rooms={events}
@@ -328,7 +342,7 @@ export function Rooms({
       {dialog?.kind === 'rename' && (
         <FolderDialog
           title="フォルダの名前を変更"
-          lead={`「${dialog.folder}」の中のファイル ${events.filter((e) => folderOf(e) === dialog.folder).length}件の入れ先が、新しい名前に変わります。同じ名前のフォルダがあれば、まとめられます。空にするとフォルダを解除し、中のファイルは「フォルダなし」に戻ります。`}
+          lead={`「${dialog.folder}」の中のイベント ${events.filter((e) => folderOf(e) === dialog.folder).length}件の入れ先が、新しい名前に変わります。同じ名前のフォルダがあれば、まとめられます。空にするとフォルダを解除し、中のイベントは「フォルダなし」に戻ります。`}
           folders={[]}
           initial={dialog.folder}
           allowUnfiled
@@ -348,15 +362,6 @@ export function Rooms({
   );
 }
 
-function Fig({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="rfig">
-      <span className="hs num">{value}</span>
-      <span className="lm soft">{label}</span>
-    </div>
-  );
-}
-
 function RoomRow({
   event: e,
   current,
@@ -370,40 +375,38 @@ function RoomRow({
   canManage: boolean;
   onOpen: () => void;
   onMove: () => void;
-  /** ごみ箱に移す・アーカイブに戻す（閉場したファイルだけ） */
+  /** ごみ箱に移す・アーカイブに戻す（閉場したイベントだけ） */
   onTrash?: () => void;
 }) {
-  const ended = e.state === 'closed' || e.state === 'purged';
   return (
-    <li className={`rrow${current ? ' is-cur' : ''}${onTrash ? ' has-trash' : ''}`}>
-      <button className="rrow-open" onClick={onOpen} aria-label={`${e.title}を開く（${EVENT_STATE_LABELS[e.state]}）`}>
-        <AIcon name={kindIcon(e)} />
-        <span className="rrow-tx">
-          <span className="ll rrow-t">{e.title}</span>
-          <span className="lm soft rrow-s">
+    <li className="adm-rrow">
+      <button type="button" className="sk-list-item two-line" onClick={onOpen} aria-label={`${e.title}を開く（${statusLabel(e)}）`}>
+        <span className="lead" aria-hidden="true">
+          <AIcon name={kindIcon(e)} className="sk-icon sm" />
+        </span>
+        <span className="tx">
+          <span className="title-medium">{e.title}</span>
+          <span className="body-small sk-soft">
             {dateOf(e)}　{formatClock(e.opensAt.toMillis())}–{formatClock(e.closesAt.toMillis())}　{kindLabel(e)}
-            {current && '・最後に開いたファイル'}
+            {current && '・最後に開いたイベント'}
           </span>
         </span>
-        {e.paused && e.state === 'open' ? (
-          <span className="rstate hold lm">受付停止</span>
-        ) : (
-          <span className={`rstate lm ${e.state === 'open' ? 'live' : ended ? 'off' : 'soon'}`}>{EVENT_STATE_LABELS[e.state]}</span>
-        )}
+        <span className={`sk-status ${statusTone(e)}`}>{statusLabel(e)}</span>
       </button>
       {canManage && (
-        <button className="icon-btn rrow-move" onClick={onMove} aria-label={`${e.title}のフォルダを移す`} title="フォルダを移す">
-          <AIcon name="folder" />
+        <button type="button" className="sk-icon-btn" onClick={onMove} aria-label={`${e.title}のフォルダを移す`} title="フォルダを移す">
+          <AIcon name="folder" className="sk-icon sm" />
         </button>
       )}
       {onTrash && (
         <button
-          className="icon-btn rrow-move trash"
+          type="button"
+          className="sk-icon-btn"
           onClick={onTrash}
           aria-label={e.trashed ? `${e.title}をアーカイブに戻す` : `${e.title}をごみ箱に移す`}
           title={e.trashed ? 'アーカイブに戻す' : 'ごみ箱に移す'}
         >
-          <AIcon name={e.trashed ? 'back' : 'trash'} />
+          <AIcon name={e.trashed ? 'back' : 'trash'} className="sk-icon sm" />
         </button>
       )}
     </li>
@@ -459,7 +462,7 @@ function FolderDialog({
 
   return (
     <div className="scrim" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="fd-title" onSubmit={(e) => void submit(e)}>
+      <form className="sheet adm-dlg" role="dialog" aria-modal="true" aria-labelledby="fd-title" onSubmit={(e) => void submit(e)}>
         <div className="grip" />
         <span className="hl" id="fd-title">
           {title}
@@ -497,7 +500,7 @@ function FolderDialog({
         )}
         {rooms && (
           <fieldset className="field fd-rooms">
-            <legend className="label">入れるファイル（{ids.size}件）</legend>
+            <legend className="label">入れるイベント（{ids.size}件）</legend>
             {[...rooms].sort(byUrgency).map((r) => (
               <label key={r.id} className="fd-room">
                 <input
