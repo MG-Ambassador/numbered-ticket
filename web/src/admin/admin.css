@@ -100,6 +100,17 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm.sk .tile.s-calling .soft, .adm.sk .bi.s-calling .soft, .adm.sk .prow.s-calling .soft { color: color-mix(in srgb, var(--sk-on-tertiary) 72%, transparent); }
 .adm.sk .fchip { border-color: var(--sk-outline); font-weight: 500; }
 .adm.sk .fchip[aria-pressed="true"] { font-weight: 700; }
+/* 記録・事前の準備・アカウント：表の見出しは sk の段（12px・500）、危険な操作は sk-btn danger、
+   季節の淡い面（決め打ちだった #f4f4cf）は --sk-tertiary-container、スマホの作るボタンは sk-fab の形 */
+.adm.sk th { font-weight: 500; color: var(--sk-on-surface-variant); }
+.adm.sk tbody th { font-weight: 500; color: var(--sk-on-surface); }
+.adm.sk .btn.danger-fill { background: var(--sk-error); color: var(--sk-on-error); }
+.adm.sk .btn.danger-fill:hover { background: color-mix(in srgb, var(--sk-on-error) 10%, var(--sk-error)); }
+.adm.sk .snack { border-radius: var(--sk-shape-xs); background: var(--sk-primary); color: var(--sk-on-primary); box-shadow: var(--sk-elev-overlay); }
+.adm.sk .rcard.mine { background: var(--sk-tertiary-container); color: var(--sk-on-tertiary-container); border-color: var(--sk-on-surface); }
+.adm.sk .evopt[aria-pressed="true"], .adm.sk .ropt[aria-pressed="true"] { background: var(--sk-tertiary-container); }
+.adm.sk .pfab { border-radius: var(--sk-shape-lg); box-shadow: var(--sk-elev-float); font-weight: 700; }
+.adm.sk .pfab:active { border-radius: var(--sk-shape-md); }
 /* 大学・Tetra のロゴは墨の SVG。ダークでは明るく反転する */
 .adm.sk[data-theme="dark"] .adm-univ, .adm.sk[data-theme="dark"] .adm-credit img { filter: invert(1) hue-rotate(180deg); }
 .adm .sk-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--sk-error); color: var(--sk-on-error); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
