@@ -34,6 +34,10 @@ export interface LoginGateProps {
   serviceEn: string;
   /** 小見出しの後ろの役割。既定 ADMIN */
   roleEn?: string;
+  /** 小見出しを丸ごと差し替える（例：ADMIN · 運営管理）。無ければ「serviceEn · roleEn」 */
+  eyebrow?: string;
+  /** 見出しに置くロゴタイプ。渡すと文字のサービス名の代わりに出す（読み上げはロゴ側の名前） */
+  brand?: ReactNode;
   /** 右上の札。既定「運営者専用」 */
   audience?: string;
   /** 見出しの下の説明 */
@@ -83,6 +87,8 @@ export default function LoginGate({
   service,
   serviceEn,
   roleEn = 'ADMIN',
+  eyebrow,
+  brand,
   audience = '運営者専用',
   description = '運営IDとパスワードでログインします。アカウントは運営責任者が発行します。',
   idLabel = '運営ID',
@@ -190,9 +196,9 @@ export default function LoginGate({
           </header>
 
           <main className="mglg-body">
-            <p className="mglg-eyebrow mglg-rise" style={{ ['--mglg-delay' as string]: '260ms' }}>{serviceEn} · {roleEn}</p>
-            <h1 className="mglg-title mglg-rise" style={{ ['--mglg-delay' as string]: '320ms' }}>
-              <span className="mglg-mark">{service}</span>
+            <p className="mglg-eyebrow mglg-rise" style={{ ['--mglg-delay' as string]: '260ms' }}>{eyebrow ?? `${serviceEn} · ${roleEn}`}</p>
+            <h1 className={`mglg-title mglg-rise${brand ? ' mglg-title-brand' : ''}`} style={{ ['--mglg-delay' as string]: '320ms' }}>
+              {brand ?? <span className="mglg-mark">{service}</span>}
             </h1>
             <p className="mglg-desc mglg-rise" style={{ ['--mglg-delay' as string]: '360ms' }}>{description}</p>
 
