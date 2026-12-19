@@ -111,6 +111,14 @@ body:has(.adm) { background: light-dark(#f7f5f0, #1a1917); }
 .adm.sk .evopt[aria-pressed="true"], .adm.sk .ropt[aria-pressed="true"] { background: var(--sk-tertiary-container); }
 .adm.sk .pfab { border-radius: var(--sk-shape-lg); box-shadow: var(--sk-elev-float); font-weight: 700; }
 .adm.sk .pfab:active { border-radius: var(--sk-shape-md); }
+/* ログイン：見出しはロゴタイプ（光は窓の季節の光）。パスワード変更などの1枚の画面は sk の面と角丸 */
+.mglg .mglg-title-brand { margin: 12px 0 20px; line-height: 0; }
+.mglg-brand { display: block; height: 72px; width: auto; color: var(--mglg-ink, currentColor); }
+.mglg-brand .fudamaru-light { fill: var(--mglg-light) !important; }
+@media (max-width: 839.98px) { .mglg .mglg-title-brand { margin: 8px 0 16px; } .mglg-brand { height: 56px; } }
+.adm.sk.solo .solo-card { border-radius: var(--sk-shape-xl); background: var(--sk-surface-raised); border-color: var(--sk-outline-variant); box-shadow: none; }
+.adm.sk.solo .solo-brand { display: block; margin-bottom: 8px; }
+
 /* 大学・Tetra のロゴは墨の SVG。ダークでは明るく反転する */
 .adm.sk[data-theme="dark"] .adm-univ, .adm.sk[data-theme="dark"] .adm-credit img { filter: invert(1) hue-rotate(180deg); }
 .adm .sk-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 9999px; background: var(--sk-error); color: var(--sk-on-error); font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }

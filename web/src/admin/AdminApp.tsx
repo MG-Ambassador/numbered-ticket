@@ -8,11 +8,11 @@ import { clients } from '../firebase';
 import { ApiError, call, errorMessage } from '../lib/api';
 import { loadShirokaneFont } from '../lib/fonts';
 import { useAuthState } from '../lib/hooks';
-import { Loading, Logo, Notice } from '../ui';
+import { Loading, Logo, Logotype, Notice } from '../ui';
 import './admin.css';
 import { Console } from './Console';
 import { RELOGIN_KEY } from './OperatorManager';
-import LoginGate, { type LoginCredentials, type LoginResult } from '../login-gate/LoginGate';
+import LoginGate, { seasonOf, type LoginCredentials, type LoginResult } from '../login-gate/LoginGate';
 import '../login-gate/login-gate.css';
 import { fetchIdentity, productionSession } from './session';
 
@@ -101,11 +101,12 @@ export function AdminApp() {
 
 function Shell({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   return (
-    <main className="adm solo">
+    <main className="adm sk solo" data-season={seasonOf()}>
       <Logo variant="lockup-3line" height={64} className="solo-logo" />
       <section className="solo-card" aria-labelledby="solo-h">
         <div className="solo-head">
-          <span className="eyebrow">OC CONSULTATION · ADMIN</span>
+          <Logotype height={40} className="solo-brand" />
+          <span className="eyebrow">ADMIN · 運営管理</span>
           <h1 className="hs" id="solo-h">
             {title}
           </h1>
@@ -198,8 +199,10 @@ function Login({ onLoggedIn }: { onLoggedIn: (identity: OperatorIdentity | null)
 
   return (
     <LoginGate
-      service="個別相談 整理券"
-      serviceEn="OPEN CAMPUS TICKET"
+      service="ふだまる"
+      serviceEn="FUDAMARU"
+      eyebrow="ADMIN · 運営管理"
+      brand={<Logotype height={72} className="mglg-brand" />}
       audience="運営者専用"
       description="運営IDとパスワードでログインして、当日のブース運営や記録の確認を行います。アカウントは運営責任者が発行します。"
       help="ログインは8時間で切れます。"
