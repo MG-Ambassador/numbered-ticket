@@ -14,7 +14,7 @@ import { usePhone } from './usePhone';
 const ROLE_CARDS: { role: OperatorRole; can: string }[] = [
   { role: 'developer', can: 'すべての操作と、全員のアカウント管理。' },
   { role: 'owner', can: '担当者のできることに加えて、ごみ箱を空にする・担当者のアカウント管理。' },
-  { role: 'member', can: 'ファイルの作成と設定、ブース・コード、開場と閉場、本部 PC での列の操作。' },
+  { role: 'member', can: 'イベントの作成と設定、ブース・コード、開場と閉場、本部 PC での列の操作。' },
 ];
 
 /** 自分の ID を変えたとき、ログイン画面に案内と新しい ID を引き継ぐ（sessionStorage） */
