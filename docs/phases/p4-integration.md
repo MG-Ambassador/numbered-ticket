@@ -92,7 +92,7 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
    | 変数 | 値 |
    | --- | --- |
    | `GCP_WIF_PROVIDER`・`GCP_DEPLOY_SA` | `setup-wif.sh` の最後に表示される値 |
-   | `VITE_FB_API_KEY`・`VITE_FB_AUTH_DOMAIN`・`VITE_FB_PROJECT_ID`・`VITE_FB_STORAGE_BUCKET`・`VITE_FB_APP_ID` | 手元の `web/.env.production` と同じ値（公開される設定値で、秘密ではない） |
+   | `VITE_FB_API_KEY`・`VITE_FB_AUTH_DOMAIN`・`VITE_FB_PROJECT_ID`・`VITE_FB_APP_ID` | 手元の `web/.env.production` と同じ値（公開される設定値で、秘密ではない） |
 
 3. GitHub の Environments に `production` を作る（承認者を付ければ、デプロイの前に承認を挟める）
 

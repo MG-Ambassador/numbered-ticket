@@ -35,4 +35,4 @@
 ## 補足
 
 - 7.4-4 のログ: Emulator `["snapshot n=0", "--- closed", "--- 購読対象を更新", "error permission-denied"]` ／ 本番 `["snapshot n=0", "--- closed", "error permission-denied", "--- 購読対象を更新"]`
-- 本番検証のスクリプト: `verify/src/prod-reeval.mjs`（7.4-4）。TOTP 検証はスクラッチ上のスクリプトで実施
+- 本番検証のスクリプト: `verify/src/prod-reeval.mjs`（7.4-4。このスクリプトは削除済み、必要なら git の履歴にある）。TOTP 検証はスクラッチ上のスクリプトで実施
