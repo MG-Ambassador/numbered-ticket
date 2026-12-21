@@ -78,6 +78,6 @@
 
 ## 本番へのデプロイ（2026-11-23）
 
-`firebase deploy --only firestore:rules,storage --project prod` で Firestore・Storage のルールをデプロイした。本番のルールが手元のファイルと一致することを Rules API で確認済み。P0 の検証用パス（`verify/mfa`, `verifyLive`）はなくなったため、`verify/src/prod-reeval.mjs` はもう動かない
+`firebase deploy --only firestore:rules,storage --project prod` で Firestore・Storage のルールをデプロイした。本番のルールが手元のファイルと一致することを Rules API で確認済み。P0 の検証用パス（`verify/mfa`, `verifyLive`）はなくなったため、`verify/src/prod-reeval.mjs` はもう動かず削除済み（必要なら git の履歴にある）
 
 Storage ルールの `firestore.get()` のため、`service-<番号>@firebase-rules.iam.gserviceaccount.com` に `roles/firebaserules.firestoreServiceAgent`（Firebase Rules Firestore Service Agent）を付与した（2026-11-23）。（プロフィール画像は 2026-11-27 に廃止し、Storage ルールはすべて拒否だけになった。この権限はもう使わない）

@@ -1,4 +1,4 @@
-/* docs/mockup.html の電話の中（Shirokane OC相談・春・菜の花）の見た目を、そのまま画面に移したもの。
+/* docs/design/mockup.html の電話の中（Shirokane OC相談・春・菜の花）の見た目を、そのまま画面に移したもの。
    設計書 4章「文字16px 以上」に合わせ、本文は 16px にした（補足の文字だけ小さい）。 */
 :root {
   --p-paper: #f7f5f0; --p-raised: #fdfcf9; --p-sunk: #efebe3; --p-rule: #ddd6c9; --p-rule-strong: #8f877a;

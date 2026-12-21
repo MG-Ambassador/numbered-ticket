@@ -1,5 +1,5 @@
 /**
- * ふだまる ロゴタイプ（半券つき）の形のデータ。docs/brand-fudamaru.md を参照。
+ * ふだまる ロゴタイプ（半券つき）の形のデータ。docs/brand/brand-fudamaru.md を参照。
  * 生成元：Zen Maru Gothic Bold（SIL Open Font License 1.1）の字形をアウトライン化し、札の枠・切り取り線・半券と組んだもの。
  * 手で書き換えず、形を変えるときは docs/brand/fudamaru-logotype の SVG と揃えて作り直す。
  */

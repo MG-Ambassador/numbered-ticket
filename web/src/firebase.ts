@@ -4,7 +4,7 @@ import { connectFirestoreEmulator, getFirestore, initializeFirestore, memoryLoca
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 import { REGION } from '@nt/shared';
 
-// 本番の設定値はビルド時の環境変数（VITE_FB_*）で渡す（GitHub Actions の変数。docs/p4-integration.md）。
+// 本番の設定値はビルド時の環境変数（VITE_FB_*）で渡す（GitHub Actions の変数。docs/phases/p4-integration.md）。
 // Emulator では demo プロジェクトを使う。
 export const useEmulator = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATOR === 'true';
 const projectId = import.meta.env.VITE_FB_PROJECT_ID ?? 'demo-numbered-ticket';
@@ -38,7 +38,7 @@ export function clients(surface: Surface): Clients {
   const existing = getApps().find((a) => a.name === surface);
   const app = existing ?? initializeApp(firebaseConfig, surface);
   // App Check は使わない（2026-12-16 決定）。強制しないまま初期化すると、reCAPTCHA の読み込みと
-  // トークン交換（通信6本）で起動が遅くなるだけで、守る効果がなかった。docs/p4-integration.md の 2章
+  // トークン交換（通信6本）で起動が遅くなるだけで、守る効果がなかった。docs/phases/p4-integration.md の 2章
   // 管理者のログインは、タブを閉じると消える（質問箱の sessionStorage と同じ）。ほかの画面は従来どおり
   const auth = surface === 'admin' && !existing ? initializeAuth(app, { persistence: browserSessionPersistence }) : getAuth(app);
   // 設計書 4章「SDK はメモリキャッシュのみ」

@@ -1,4 +1,4 @@
-// 来場者・スタッフで共通の小さな部品（docs/mockup.html と同じ見た目）
+// 来場者・スタッフで共通の小さな部品（docs/design/mockup.html と同じ見た目）
 import { useId, type ReactNode } from 'react';
 import { BOARD_STATUS_LABELS, type BoardSlot, type BoardStatus } from '@nt/shared';
 import { LOGOTYPE, LOGOTYPE_DIGITS } from './fudamaru-logotype';

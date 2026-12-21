@@ -2,7 +2,7 @@
 // クライアントから見た関数の応答時間（p50・p95・最大）と、購読で受け取ったドキュメント数（読み取り件数の目安）を出す。
 //
 //   Emulator:  npm run test:load
-//   本番:      docs/p4-integration.md の「本番での負荷テスト」の手順で（LOAD_PROJECT などを指定）
+//   本番:      docs/phases/p4-integration.md の「本番での負荷テスト」の手順で（LOAD_PROJECT などを指定）
 //
 // 設定（環境変数。括弧内は既定値）
 //   LOAD_GROUPS(150)  LOAD_STUDENT_SLOTS(7)  LOAD_FACULTY_BOOTHS(4)
