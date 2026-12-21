@@ -1,5 +1,5 @@
 // 来場者・スタッフ・関数で共有する定数と型。
-// データの形は docs/p1-data-model.md と設計書 5.1 に対応する。
+// データの形は docs/phases/p1-data-model.md と設計書 5.1 に対応する。
 
 export * from './model.js';
 export * from './paths.js';

@@ -4,7 +4,7 @@
 // 標準の処理ページ（firebaseapp.com/__/auth/action）はリンクを開いただけで取り消しを実行するため、
 // 大学のメール（Microsoft 365）がリンクを安全確認のために自動で開くと、登録した TOTP がすぐに取り消されていた（2026-11-26）。
 // このページはリンクを開いただけでは何も送らず、ボタンを押したときだけ実行する。
-// 送り先の切り替え: Identity Platform の設定 notification.sendEmail.callbackUri（docs/p4-integration.md）
+// 送り先の切り替え: Identity Platform の設定 notification.sendEmail.callbackUri（docs/phases/p4-integration.md）
 import { useState } from 'react';
 import { applyActionCode } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';

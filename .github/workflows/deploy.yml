@@ -1,6 +1,6 @@
 # main への push（とその手動実行）で、テストを通してから oc-ticket-2027 にデプロイする。
 # PR ではテストだけを流す（デプロイしない）。
-# 認証は Workload Identity Federation（鍵ファイルなし）。準備は scripts/setup-wif.sh と docs/p4-integration.md
+# 認証は Workload Identity Federation（鍵ファイルなし）。準備は scripts/setup-wif.sh と docs/phases/p4-integration.md
 name: deploy
 
 on:
