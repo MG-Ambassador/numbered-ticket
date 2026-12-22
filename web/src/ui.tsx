@@ -57,10 +57,10 @@ export function Chip({ kind, icon, children }: { kind: string; icon?: IconName; 
 const STATUS_ICON: Partial<Record<BoardStatus, IconName>> = { available: 'check', paused: 'pause' };
 
 /** 枠の状態（V-02）。色だけでなく文言でも示す */
-export function StatusChip({ slot }: { slot: Pick<BoardSlot, 'status'> }) {
+export function StatusChip({ slot }: { slot: Pick<BoardSlot, 'status'> & { lastCall?: boolean } }) {
   return (
     <Chip kind={slot.status} icon={STATUS_ICON[slot.status]}>
-      {BOARD_STATUS_LABELS[slot.status]}
+      {slot.lastCall ? '受付終了' : BOARD_STATUS_LABELS[slot.status]}
     </Chip>
   );
 }
