@@ -78,7 +78,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `heartbeat` | `staff.lastSeenAt` の更新（生存確認） |
 | `callNext`（S-04） | 列の先頭を呼ぶ。**1人のスタッフが同時に対応できるのは1組**（`busy`）。開場中のみ。受付停止中も呼べる |
 | `startConsult` / `completeConsult`（S-04） | 呼んだ本人だけが操作できる。完了で `memo` を消し、相談時間（開始→完了）を `recentDurations` の先頭に入れる |
-| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、待ち列の番号順の位置へ戻る（列はいつも番号の小さい順。上限超過可）。復帰はその列の担当なら誰でも押せる |
+| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、待ち列の番号順の位置へ戻る（列はいつも番号の小さい順。上限超過可）。復帰はその列の担当なら誰でも押せる。`returnTicket { startNow: true }` は列に戻さず、その場で相談を始める（先に呼ぶ番号の方がいれば `notNext`） |
 | `setSlotPaused`（S-07） | 自分の列の受付停止・再開。教員はブース未設定でも可 |
 | `setQueueLimit`（S-08） | 学生 1〜10（1刻み）、教員 10〜80（5刻み）。`auditLog` に `queueLimit.change`（from/to）を残す。下げても並んでいる方はそのまま |
 
@@ -102,7 +102,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `reopenEvent`（`event.operate`） | 下の「閉場後の再開」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
 | `queueAction`（`queue.operate`） | 管理者が PC から列（学生枠・PC で運用する教員ブース）を操作する。下の「管理者の列操作」 |
-| `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
+| `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。発券の急増は、会場が10分で対応できる組数の2倍（最低30枚）以上で、開場から20分は列の上限の合計を足す（`issueSpikeThreshold`）。統計は当日の整理券から計算するだけ（保存は定期処理） |
 
 **コード（A-03）**: `crypto.randomInt` で作り、推測されやすいもの（数字が3種類以下、同じ数字が4連続、1ずつ増減する並び、4桁以下の繰り返し、8桁の日付）は作り直す。スタッフコードは教員共通の1つ（`facultyCode`）と学生枠ごとの1つずつ（`slotCodes`）。学生枠のコードは枠の登録で作り、枠の削除で消す。再発行は入場・教員・枠ごとにできる。どのコードも先頭4桁が重ならないようにする。ポスターの QR は `entryUrl(origin, code)`（`<公開URL>/#code=<入場コード>`）。
 

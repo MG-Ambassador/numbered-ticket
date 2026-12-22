@@ -15,6 +15,7 @@ import {
   type BoardDoc,
   type CallNextResponse,
   type QueueDoc,
+  type ReturnTicketRequest,
   type ServingEntry,
   type SetQueueLimitRequest,
   type SetSlotPausedRequest,
@@ -195,23 +196,16 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
   const selTicket = sel ? byId.get(sel.ticketId) : undefined;
   // すぐ始められるのは、対応中がなく、戻られた方が列の誰よりも先に発券していたときだけ（番号の小さい順は崩さない）
   const canStartNow = !!sel && phase === 'idle' && !pending && open && (!next || sel.number < next.number);
-  const returnTicket = async (h: SkippedEntry) => {
-    await call<TicketRequest>(c.functions, FUNCTION_NAMES.returnTicket, { ticketId: h.ticketId });
-    setReturned((r) => ({ ...r, [h.ticketId]: true }));
-  };
   const backToQueue = (h: SkippedEntry) => {
     setHoldSel(null);
-    void run(() => returnTicket(h));
+    void run(async () => {
+      await call<ReturnTicketRequest>(c.functions, FUNCTION_NAMES.returnTicket, { ticketId: h.ticketId });
+      setReturned((r) => ({ ...r, [h.ticketId]: true }));
+    });
   };
   const startNow = (h: SkippedEntry) => {
     setHoldSel(null);
-    void run(async () => {
-      await returnTicket(h);
-      const res = await call<undefined, CallNextResponse>(c.functions, FUNCTION_NAMES.callNext);
-      // ほかのブースが先に呼んでいたら、呼んだ方（列の先頭）のまま迎える画面にする
-      if (res.ticketId === h.ticketId) await call<TicketRequest>(c.functions, FUNCTION_NAMES.startConsult, { ticketId: h.ticketId });
-      else setError(`No.${h.number} さんはほかのブースが先にお呼びしました。いまは No.${res.number} さんをお呼びしています。`);
-    });
+    void run(() => call<ReturnTicketRequest>(c.functions, FUNCTION_NAMES.returnTicket, { ticketId: h.ticketId, startNow: true }));
   };
 
   // ---- 表示 ----

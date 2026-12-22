@@ -1,7 +1,7 @@
 // 最終受付（待ち時間の目安から逆算）・閉場時の相談中の方・再開場後の発券・全員に配信される書き込み
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Timestamp } from 'firebase-admin/firestore';
-import { FACULTY_SLOT_ID, paths, type EventDoc, type TicketDoc, type VisitorDoc } from '@nt/shared';
+import { FACULTY_SLOT_ID, paths, type EventDoc, type QueueDoc, type TicketDoc, type VisitorDoc } from '@nt/shared';
 import * as staff from '../../../functions/src/core/staff.js';
 import * as visitor from '../../../functions/src/core/visitor.js';
 import { closeEvent, reopenEvent } from '../../../functions/src/core/lifecycle.js';
@@ -59,5 +59,38 @@ describe('全員が購読しているドキュメントへの書き込み', () =
     const board = await version(paths.board('e1'));
     await staff.startConsult(makeDeps(new Date(NOW.getTime() + 120_000)), F0, { ticketId: a.ticketId });
     expect(await version(paths.board('e1'))).toBe(board);
+  });
+});
+
+describe('保留からすぐ始める（returnTicket の startNow）', () => {
+  const start = (ticketId: string) => staff.returnTicket(makeDeps(), F0, { ticketId, startNow: true });
+  it('列に戻さず1回で相談中になる。対応中がいれば busy', async () => {
+    const a = await issue('a');
+    const b = await issue('b');
+    await staff.callNext(makeDeps(), F0);
+    await staff.skipTicket(makeDeps(), F0, { ticketId: a.ticketId });
+    await staff.callNext(makeDeps(), F0);
+    await expectReason(start(a.ticketId), 'busy');
+    await staff.startConsult(makeDeps(), F0, { ticketId: b.ticketId });
+    await staff.completeConsult(makeDeps(), F0, { ticketId: b.ticketId });
+
+    await start(a.ticketId);
+    expect(await read<TicketDoc>(paths.ticket('e1', a.ticketId))).toMatchObject({ state: 'in_progress', booth: 'F-1', staffUid: 'fac-0', returnDeadline: null });
+    expect(await read<QueueDoc>(paths.queue('e1', FACULTY_SLOT_ID))).toMatchObject({ waiting: [], skipped: [], serving: [{ ticketId: a.ticketId, state: 'in_progress' }] });
+    await staff.completeConsult(makeDeps(), F0, { ticketId: a.ticketId });
+  });
+
+  it('先に呼ぶ番号の方がいれば notNext、期限を過ぎていれば returnExpired。どちらも保留のまま', async () => {
+    const a = await issue('a');
+    const b = await issue('b');
+    await staff.callNext(makeDeps(), F0);
+    await staff.skipTicket(makeDeps(), F0, { ticketId: a.ticketId });
+    await staff.callNext(makeDeps(), F0);
+    await staff.skipTicket(makeDeps(), F0, { ticketId: b.ticketId });
+    await staff.returnTicket(makeDeps(), F0, { ticketId: a.ticketId });
+    await expectReason(start(b.ticketId), 'notNext');
+    const late = makeDeps(new Date(NOW.getTime() + 15 * 60_000 + 1));
+    await expectReason(staff.returnTicket(late, F0, { ticketId: b.ticketId, startNow: true }), 'returnExpired');
+    expect((await read<TicketDoc>(paths.ticket('e1', b.ticketId))).state).toBe('skipped');
   });
 });

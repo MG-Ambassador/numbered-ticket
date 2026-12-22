@@ -10,6 +10,7 @@ import {
   type CallNextResponse,
   type ClaimSlotRequest,
   type QueueDoc,
+  type ReturnTicketRequest,
   type SecretCodesDoc,
   type SetBoothRequest,
   type SetQueueLimitRequest,
@@ -33,6 +34,7 @@ import {
   completeConsultOp,
   loadSlot,
   requireStaffEvent,
+  returnAndStartOp,
   returnTicketOp,
   saveQueue,
   skipTicketOp,
@@ -326,16 +328,18 @@ export async function skipTicket(deps: Deps, caller: Caller | null, req: TicketR
   });
 }
 
-/** 復帰。期限内なら待ち列の番号順の位置へ戻す（上限を超えてもよい） */
-export async function returnTicket(deps: Deps, caller: Caller | null, req: TicketRequest): Promise<void> {
+/** 復帰。期限内なら待ち列の番号順の位置へ戻す（上限を超えてもよい）。startNow なら、そのまま相談を始める */
+export async function returnTicket(deps: Deps, caller: Caller | null, req: ReturnTicketRequest): Promise<void> {
   const me = requireStaff(caller);
   const ticketId = ticketIdOf(req);
+  const startNow = req.startNow === true;
   const { db } = deps;
   const now = deps.now();
 
   await runTx(db, async (tx) => {
-    const a = await loadAssignment(tx, db, me, false);
-    await returnTicketOp(tx, db, { ...a, eid: me.eid }, ticketId, now);
+    const a = await loadAssignment(tx, db, me, startNow);
+    if (startNow) await returnAndStartOp(tx, db, { ...a, eid: me.eid }, me.uid, ticketId, now);
+    else await returnTicketOp(tx, db, { ...a, eid: me.eid }, ticketId, now);
   });
 }
 

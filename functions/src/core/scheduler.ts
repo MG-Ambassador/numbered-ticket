@@ -153,8 +153,8 @@ async function syncRuntimeStatus(deps: Deps, desired: 0 | 1, now: Date): Promise
     const due = !prev || t - prev.updatedAt.toMillis() >= READS_REFRESH_MS;
     if (due) {
       try {
-        const { today, date } = await deps.getTodayFirestoreReads(now);
-        patch.firestoreReads = { today, date, updatedAt: ts };
+        const { today, since } = await deps.getTodayFirestoreReads(now);
+        patch.firestoreReads = { today, since: Timestamp.fromDate(since), updatedAt: ts };
       } catch (e) {
         console.error('refreshFirestoreReads failed', e);
       }

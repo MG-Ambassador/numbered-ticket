@@ -71,7 +71,7 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
   - 切り替えは `gcloud run services update --min` と同じく、Cloud Run v1 API（`serving.knative.dev/v1`）で GET → PUT し、サービスの注釈 `run.googleapis.com/minScale` だけを変える。リビジョンは作られない。
   - v2 API の PATCH（`template.scaling` でも `scaling` でも）は、Cloud Functions が固定したリビジョン名とぶつかり 409 になる。2026-12-16 までの開催日は、このため一度も常駐していなかった（同日に `heartbeat` で確認）。
   - 15分ごとに実際の値を確かめ直すので、開催中のデプロイで注釈が消えても自動で付け直される。
-- 5分ごとに Cloud Monitoring（`firestore.googleapis.com/document/read_count`）から本日（JST）の Firestore 読み取り合計を取得し、管理画面の上部に常駐状態とあわせて表示する。
+- 5分ごとに Cloud Monitoring（`firestore.googleapis.com/document/read_count`）から、無料枠が戻る太平洋時間の0時（日本時間の冬17時・夏16時）以降の Firestore 読み取り合計を取得し、管理画面の上部に常駐状態とあわせて表示する。
 - 実行サービスアカウント（`${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`）には `scripts/setup-wif.sh` で最小権限（`HOT_SERVICES` の6サービスへの `roles/run.developer`、自身への `roles/iam.serviceAccountUser`、プロジェクトの `roles/monitoring.viewer`）を付与しておく。
 
 **準備・リハーサルの間も常駐させたいとき**: 専用のスイッチは作らない（2026-12-16 決定）。管理画面で、開場が30分以内に来るテスト用のイベントを作ると、1〜2分で上の自動切替が働く。終わったら、管理画面でそのイベントを閉場する。次の1分ごとの処理で `0` へ戻る（閉場の1時間後に、イベントの中身は自動で消える）。常駐中は6サービス×1台ぶんの待機料金がかかる。

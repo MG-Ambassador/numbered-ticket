@@ -741,7 +741,7 @@ html { scroll-behavior: smooth; }
     <summary style="cursor:pointer;font-weight:700">技術担当者向けのメモ（職員の方は読まなくて大丈夫です）</summary>
     <ul style="margin:10px 0 0;display:flex;flex-direction:column;gap:6px">
       <li><b>常駐設定の自動切替</b>：通常は <code>scheduledTick</code> が開場30分前に Cloud Run Admin API v2 で <code>issueticket</code> / <code>callnext</code> の <code>minInstanceCount</code> を <code>1</code>、閉場後に <code>0</code> へ自動切替する（15分ごとに再同期）。イベント外で強制常駐したい場合のみ <code>functions/.env.oc-ticket-2027</code> の <code>HOT_INSTANCES</code> を変更してデプロイする。</li>
-      <li><b>現在の常駐設定・DB読み取りの確認</b>：管理画面（<code>/admin</code>）の上部バーに <code>system/runtimeStatus</code> の値（常駐状態と当日 JST の Firestore 読み取り合計）をリアルタイム表示。CLI では <code>gcloud run services list --project oc-ticket-2027 --region asia-northeast1</code> でも確認可能。</li>
+      <li><b>現在の常駐設定・DB読み取りの確認</b>：管理画面（<code>/admin</code>）の上部バーに <code>system/runtimeStatus</code> の値（常駐状態と無料枠が戻る時刻＝日本時間の冬17時・夏16時からの Firestore 読み取り合計）をリアルタイム表示。CLI では <code>gcloud run services list --project oc-ticket-2027 --region asia-northeast1</code> でも確認可能。</li>
       <li><b>Firestore 読み書き件数の確認</b>：Cloud Monitoring の <code>firestore.googleapis.com/document/read_count</code>・<code>write_count</code>、または Firebase コンソールの Firestore「使用状況」で確認。PITR（ポイントインタイムリカバリ）は課金とプライバシー要件の両面から無効のまま維持する。</li>
       <li><b>Artifact Registry クリーンアップ</b>：コンテナイメージは1日で自動削除するポリシーを設定済み。デプロイ回数が増えた月に Storage 課金が増えていないか確認する。</li>
       <li><b>リクエストログの戻し忘れ防止</b>：調査用に Identity Platform のリクエストログ（<code>monitoring.requestLogging.enabled</code>）を一時有効にした場合は、調査終了後ただちに無効へ戻す。</li>

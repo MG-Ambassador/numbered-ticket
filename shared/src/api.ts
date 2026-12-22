@@ -57,6 +57,11 @@ export interface TicketRequest {
   ticketId: string;
 }
 
+/** 保留からの復帰。startNow なら列に戻さず、そのまま相談を始める（列の誰よりも番号が小さいときだけ） */
+export interface ReturnTicketRequest extends TicketRequest {
+  startNow?: boolean;
+}
+
 /** S-01 スタッフログイン。成功したらクライアントは getIdToken(true) でトークンを更新する */
 export interface StaffLoginRequest {
   /** 8桁。区切りのハイフン・空白は関数側で取り除く。学生枠のコードか教員のコードかで役割が決まる */
@@ -313,6 +318,8 @@ export const ERROR_REASONS = {
   busy: '対応中の方がいます',
   /** スタッフ: 待っている方がいない */
   queueEmpty: '待っている方はいません',
+  /** スタッフ: 先に呼ぶ番号の方がいるので、保留からすぐには始められない */
+  notNext: '先にお呼びする方がいるため、すぐには始められません。待ち列に戻してください',
   /** スタッフ: 保留から復帰できる時間を過ぎた */
   returnExpired: '復帰できる時間を過ぎています',
   /** 管理者: URL・SNS の ID を含む入力（A-04） */

@@ -12,8 +12,8 @@ export interface Deps {
   now: () => Date;
   /** issueTicket・callNext の常駐台数（0 / 1）を Cloud Run へ反映する。実際に変更したら true */
   setHotInstances?: (count: 0 | 1) => Promise<boolean>;
-  /** 本日（JST 0:00〜）の Firestore 読み取り合計を Cloud Monitoring から取得する */
-  getTodayFirestoreReads?: (now: Date) => Promise<{ today: number; date: string }>;
+  /** 今の無料枠の1日（太平洋時間の0時〜）の Firestore 読み取り合計を Cloud Monitoring から取得する */
+  getTodayFirestoreReads?: (now: Date) => Promise<{ today: number; since: Date }>;
 }
 
 /** 呼び出し元。callable の req.auth から作る */

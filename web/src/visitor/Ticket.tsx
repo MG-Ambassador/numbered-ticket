@@ -372,7 +372,7 @@ function CallBanner({ t, nickname, skipReturnMinutes, onAck }: { t: TicketDoc; n
       <button ref={btn} className="btn-on-ink" onClick={onAck}>
         いま向かいます
       </button>
-      <p className="on-ink-soft">間に合わなかった場合も、{skipReturnMinutes}分以内にお越しいただければ先頭でご案内します。</p>
+      <p className="on-ink-soft">間に合わなかった場合も、{skipReturnMinutes}分以内にお越しいただければ、番号の順にご案内します。</p>
     </div>
   );
 }

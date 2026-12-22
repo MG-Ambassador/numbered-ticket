@@ -1,7 +1,7 @@
 // Cloud Run 常駐台数の切替（gcpOps.ts）のユニットテスト。Emulator は使わない（npm run test:unit）
 import { describe, expect, it } from 'vitest';
 import { REGION } from '@nt/shared';
-import { HOT_SERVICES, setHotInstances } from '../../../functions/src/core/gcpOps.js';
+import { freeTierDayStart, HOT_SERVICES, setHotInstances } from '../../../functions/src/core/gcpOps.js';
 
 interface RecordedCall {
   url: string;
@@ -236,5 +236,13 @@ describe('setHotInstances（Cloud Run v1 サービス単位の minScale 注釈�
     });
     expect(changed).toBe(false);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('無料枠の1日の始まり（太平洋時間の0時）', () => {
+  it('冬は日本時間17時、夏は16時', () => {
+    expect(freeTierDayStart(new Date('2026-12-22T12:00:00+09:00')).toISOString()).toBe('2026-12-21T08:00:00.000Z');
+    expect(freeTierDayStart(new Date('2026-12-22T17:00:00+09:00')).toISOString()).toBe('2026-12-22T08:00:00.000Z');
+    expect(freeTierDayStart(new Date('2026-08-01T15:59:00+09:00')).toISOString()).toBe('2026-07-31T07:00:00.000Z');
   });
 });

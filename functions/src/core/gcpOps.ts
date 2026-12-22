@@ -5,7 +5,6 @@ import { REGION } from '@nt/shared';
 
 /** 常駐台数を自動切替する Cloud Run サービス名（発券・呼出・入場・スタッフログイン・管理者ログイン・管理 API） */
 export const HOT_SERVICES = ['issueticket', 'callnext', 'enterevent', 'stafflogin', 'operatorlogin', 'adminapi'] as const;
-const JST_OFFSET_MS = 9 * 60 * 60_000;
 
 function projectId(): string | null {
   return process.env.GCLOUD_PROJECT ?? process.env.GOOGLE_CLOUD_PROJECT ?? null;
@@ -141,22 +140,23 @@ export async function setHotInstances(count: 0 | 1, opts: SetHotInstancesOptions
   return changed;
 }
 
-/** YYYY-MM-DD（JST）を返す */
-export function jstDateString(now: Date): string {
-  return new Date(now.getTime() + JST_OFFSET_MS).toISOString().slice(0, 10);
+const PACIFIC_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' });
+
+/** Firestore の無料枠が戻った時刻。太平洋時間の0時（日本時間では冬17時・夏16時）で、JST の0時ではない */
+export function freeTierDayStart(now: Date): Date {
+  const hour = 60 * 60_000;
+  let t = Math.floor(now.getTime() / hour) * hour;
+  while (Number(PACIFIC_HOUR.format(t)) !== 0) t -= hour;
+  return new Date(t);
 }
 
 /**
- * 本日（JST 0:00〜現在）の Firestore ドキュメント読み取り合計を Cloud Monitoring から取得する。
+ * 今の無料枠の1日（freeTierDayStart〜現在）の Firestore ドキュメント読み取り合計を Cloud Monitoring から取得する。
  */
-export async function getTodayFirestoreReads(now: Date): Promise<{ today: number; date: string }> {
-  const date = jstDateString(now);
+export async function getTodayFirestoreReads(now: Date): Promise<{ today: number; since: Date }> {
+  const since = freeTierDayStart(now);
   const project = projectId();
-  if (!project) return { today: 0, date };
-
-  const startIso = `${date}T00:00:00+09:00`;
-  const startMs = Date.parse(startIso);
-  if (now.getTime() <= startMs) return { today: 0, date };
+  if (!project || now.getTime() <= since.getTime()) return { today: 0, since };
 
   const token = await accessToken();
   let total = 0;
@@ -165,7 +165,7 @@ export async function getTodayFirestoreReads(now: Date): Promise<{ today: number
   do {
     const params = new URLSearchParams({
       filter: 'metric.type="firestore.googleapis.com/document/read_count"',
-      'interval.startTime': new Date(startMs).toISOString(),
+      'interval.startTime': since.toISOString(),
       'interval.endTime': now.toISOString(),
       'aggregation.alignmentPeriod': '3600s',
       'aggregation.perSeriesAligner': 'ALIGN_SUM',
@@ -192,5 +192,5 @@ export async function getTodayFirestoreReads(now: Date): Promise<{ today: number
     pageToken = data.nextPageToken;
   } while (pageToken);
 
-  return { today: total, date };
+  return { today: total, since };
 }
