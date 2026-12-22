@@ -3,6 +3,7 @@
 export const paths = {
   event: (eid: string) => `events/${eid}`,
   secretCodes: (eid: string) => `events/${eid}/secrets/codes`,
+  ticketCounter: (eid: string) => `events/${eid}/counters/tickets`,
   slots: (eid: string) => `events/${eid}/slots`,
   slot: (eid: string, slotId: string) => `events/${eid}/slots/${slotId}`,
   queue: (eid: string, slotId: string) => `events/${eid}/queues/${slotId}`,

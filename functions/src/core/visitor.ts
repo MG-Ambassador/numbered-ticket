@@ -7,6 +7,7 @@ import {
   DEFAULTS,
   GRADES,
   RATE_LIMITS,
+  isPastLastCall,
   paths,
   type EnterEventRequest,
   type EnterEventResponse,
@@ -16,18 +17,19 @@ import {
   type QueueDoc,
   type SecretCodesDoc,
   type SlotDoc,
+  type TicketCounterDoc,
   type TicketDoc,
   type TicketRequest,
   type TicketState,
   type VisitorDoc,
 } from '@nt/shared';
-import { activeBoothCount, writeBoardSlot } from './board.js';
+import { activeBoothCount, computeBoardSlot, writeBoardSlot } from './board.js';
 import { SLOT_ID, expireAtFor, getOrFail, isActive, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, requireRole, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
 import { findActiveEvents } from './event.js';
 import { assertTransition } from './transitions.js';
-import { rateLimitRef, readRateLimit, recordFailure, retryAfterSeconds } from './rateLimit.js';
+import { rateLimitRef, recordWrongCode } from './rateLimit.js';
 
 /** 7桁の数字に正規化する（区切りのハイフン・空白は取り除く）。形が違えば null */
 export function normalizeEntryCode(raw: unknown): string | null {
@@ -57,11 +59,6 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
   const code = normalizeEntryCode(req?.code);
 
   const result = await runTx(db, async (tx) => {
-    const device = await readRateLimit(tx, deviceRef, RATE_LIMITS.entryPerDevice, now);
-    const ip = await readRateLimit(tx, ipRef, RATE_LIMITS.entryPerIp, now);
-    const wait = Math.max(retryAfterSeconds(device, now) ?? 0, retryAfterSeconds(ip, now) ?? 0);
-    if (wait > 0) return { ok: false as const, retryAfterSeconds: wait };
-
     // すべてのイベントのコードと照合してから決める（何番目で一致したかで時間が変わらないように、途中で抜けない）。
     // 同じコードが複数のイベントにあれば、開場が早いほう（新しいコードは重ならないように作る）
     const entryCodes = await Promise.all(all.map(({ eid }) => tx.get(db.doc(paths.secretCodes(eid)))));
@@ -72,9 +69,9 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
       if (code && expected && sameCode(code, expected) && !hit) hit = candidate;
     });
     if (!hit) {
-      recordFailure(tx, device, now);
-      recordFailure(tx, ip, now);
-      return { ok: false as const, retryAfterSeconds: null };
+      // 試行制限は、まちがえたときだけ見る。上限に達した端末・IP でも、正しいコードなら入れる
+      const wait = await recordWrongCode(tx, [[deviceRef, RATE_LIMITS.entryPerDevice], [ipRef, RATE_LIMITS.entryPerIp]], now);
+      return { ok: false as const, retryAfterSeconds: wait };
     }
 
     const matched: (typeof all)[number] = hit;
@@ -155,6 +152,7 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
   const slotRef = db.doc(paths.slot(eid, slotId));
   const queueRef = db.doc(paths.queue(eid, slotId));
   const visitorRef = db.doc(paths.visitor(eid, me.uid));
+  const counterRef = db.doc(paths.ticketCounter(eid));
 
   return runTx(db, async (tx) => {
     const event = await getOrFail<EventDoc>(tx, eventRef);
@@ -173,10 +171,12 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
     if (activeBoothCount(slot, queue) === 0) fail('failed-precondition', 'preparing');
     if (slot.paused) fail('failed-precondition', 'slotPaused');
     if (queue.waiting.length >= slot.queueLimit) fail('failed-precondition', 'full');
+    if (isPastLastCall(computeBoardSlot(event, slot, queue), event.closesAt.toMillis(), now.getTime())) fail('failed-precondition', 'lastCall');
 
     const callName = validateCallName(req.callName);
     const answers = validateAnswers(event, req);
-    const number = event.nextTicketNumber;
+    const counter = await tx.get(counterRef);
+    const number = counter.exists ? (counter.data() as TicketCounterDoc).next : event.nextTicketNumber;
     const ticketRef = db.collection(paths.tickets(eid)).doc();
     const ts = Timestamp.fromDate(now);
 
@@ -208,7 +208,7 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
     };
 
     tx.create(ticketRef, ticket);
-    tx.update(eventRef, { nextTicketNumber: number + 1, updatedAt: ts });
+    tx.set(counterRef, { next: number + 1 } satisfies TicketCounterDoc);
     tx.set(queueRef, nextQueue);
     tx.update(visitorRef, { activeTicketId: ticketRef.id });
     writeBoardSlot(tx, db, eid, slotId, event, slot, nextQueue, now);

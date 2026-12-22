@@ -58,3 +58,18 @@ export function recordFailure(tx: Transaction, state: RateLimitState, now: Date)
   };
   tx.set(state.ref, doc);
 }
+
+/**
+ * まちがえたコードを端末・IP などに記録する。どれかがすでに上限なら、あと何秒かを返す（上限に達した側には書き足さない）。
+ * 読み取りを含むので、トランザクションの書き込みより前に呼ぶ
+ */
+export async function recordWrongCode(tx: Transaction, targets: [DocumentReference, RateLimitPolicy][], now: Date): Promise<number | null> {
+  const states = await Promise.all(targets.map(([ref, policy]) => readRateLimit(tx, ref, policy, now)));
+  const waits: number[] = [];
+  for (const s of states) {
+    const wait = retryAfterSeconds(s, now);
+    if (wait === null) recordFailure(tx, s, now);
+    else waits.push(wait);
+  }
+  return waits.length > 0 ? Math.max(...waits) : null;
+}

@@ -104,12 +104,18 @@ describe('S-01 ログイン', () => {
     expect(await read<StaffDoc>(paths.staff('e1', uid))).toMatchObject({ role: 'faculty', allowedSlotId: null, booth: null });
   });
 
-  it('端末ごと 3回/10分', async () => {
+  it('端末ごと 3回・IP ごと 50回/10分。上限でも正しいコードなら入れる', async () => {
     await seedEvent();
     for (let i = 0; i < 3; i++) {
       await expectReason(staff.staffLogin(deps, anonymous('st-x'), { code: '00000000' }), 'wrongCode');
     }
-    await expectReason(staff.staffLogin(deps, anonymous('st-x'), { code: FACULTY_CODE }), 'rateLimited');
+    await expectReason(staff.staffLogin(deps, anonymous('st-x'), { code: '00000000' }), 'rateLimited');
+    // 端末（匿名ユーザー）を作り直しても、同じ IP で数える（ここまでの4回を含む）
+    for (let i = 4; i < 50; i++) await expectReason(staff.staffLogin(deps, anonymous(`st-ip-${i}`), { code: '00000000' }), 'wrongCode');
+    await expectReason(staff.staffLogin(deps, anonymous('st-ip-new'), { code: '00000000' }), 'rateLimited');
+    const uid = `st-ok-${Date.now()}`;
+    await auth.createUser({ uid });
+    await expect(staff.staffLogin(deps, anonymous(uid), { code: FACULTY_CODE })).resolves.toMatchObject({ role: 'faculty' });
   });
 
   it('入場コード（来場者用）ではログインできない', async () => {

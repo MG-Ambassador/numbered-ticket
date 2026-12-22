@@ -692,13 +692,15 @@ async function dashboard(deps: Deps, eid: string): Promise<DashboardResponse> {
     db.collection(paths.tickets(eid)).where('createdAt', '>=', since).count().get(),
     db.collection(`events/${limitsEid}/rateLimits`).get(),
   ]);
-  let entry = 0;
-  let staff = 0;
+  const sum = { entryDevice: 0, entryIp: 0, staffDevice: 0, staffIp: 0 };
   for (const d of limits.docs) {
     const n = ((d.get('failures') as Timestamp[] | undefined) ?? []).filter((t) => t.toMillis() >= since.toMillis()).length;
-    if (d.id.startsWith('entryDevice_')) entry += n; // IP 側と二重に数えないよう端末側だけ
-    if (d.id.startsWith('staffDevice_')) staff += n;
+    const scope = d.id.split('_')[0]!;
+    if (Object.hasOwn(sum, scope)) sum[scope as keyof typeof sum] += n;
   }
+  // 同じ失敗を端末と IP の両方に記録しているので、足さずに多いほうを使う（1台で続けて試すと、端末側は少ない上限で止まる）
+  const entry = Math.max(sum.entryDevice, sum.entryIp);
+  const staff = Math.max(sum.staffDevice, sum.staffIp);
   const res: DashboardResponse = {
     issuedLast10m: issued.data().count,
     entryFailuresLast10m: entry,

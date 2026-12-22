@@ -75,7 +75,10 @@ export interface EventDoc {
   skipReturnMinutes: number;
   /** 相談テーマの選択肢 */
   themes: string[];
-  /** 次に発券する番号（採番。関数のトランザクションで +1） */
+  /**
+   * 最初に発券する番号。次の番号は counters/tickets（TicketCounterDoc）に持つ。
+   * イベントは全端末が購読しているので、ここを発券のたびに書き換えると全員に配信され、ほかの枠の操作とも競合する
+   */
   nextTicketNumber: number;
   /** 会場全体の受付の一時停止（A-05）。列ごとの停止とは別に持つ */
   paused: boolean;
@@ -89,6 +92,15 @@ export interface EventDoc {
    */
   closedAt?: TimestampLike;
   updatedAt: TimestampLike;
+}
+
+// ---------------------------------------------------------------------------
+// events/{eventId}/counters/tickets
+// ---------------------------------------------------------------------------
+
+/** 採番。読める人: なし（関数のみ）。無ければ EventDoc.nextTicketNumber から始める */
+export interface TicketCounterDoc {
+  next: number;
 }
 
 // ---------------------------------------------------------------------------

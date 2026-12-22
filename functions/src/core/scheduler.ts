@@ -224,7 +224,7 @@ export async function expireSkipped(db: Firestore, eid: string, now: Date): Prom
 // ---------------------------------------------------------------------------
 
 /** 削除するサブコレクション（stats だけ残す） */
-const PURGED_COLLECTIONS = ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets'] as const;
+const PURGED_COLLECTIONS = ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets', 'counters'] as const;
 
 /**
  * 統計を保存してから、統計以外を物理削除する（設計書 4章 プライバシー）。

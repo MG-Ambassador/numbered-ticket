@@ -1,8 +1,8 @@
 // 開場・閉場（A-05・3.4）。定期処理（P2-4）もここを呼ぶ。
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { ACTIVE_TICKET_STATES, PURGE_AFTER_CLOSE_MS, paths, type EventDoc, type QueueDoc } from '@nt/shared';
+import { PURGE_AFTER_CLOSE_MS, paths, type EventDoc, type QueueDoc, type TicketDoc } from '@nt/shared';
 import { rebuildBoard } from './board.js';
-import { getOrFail, refreshExpireAt, runTx } from './common.js';
+import { getOrFail, isActive, refreshExpireAt, runTx } from './common.js';
 import { fail } from './errors.js';
 
 /** scheduled → open。すでに open なら何もしない（false を返す） */
@@ -51,10 +51,9 @@ export async function reopenEvent(db: Firestore, eid: string, closesAt: Timestam
 const BATCH = 400;
 
 /**
- * open（または scheduled）→ closed。残っている整理券を expired にし、問診メモを全削除する。
+ * open（または scheduled）→ closed。残っている整理券を expired（相談中は completed）にし、問診メモを全削除する。
  * 1. まず状態を closed にする（以降の発券・呼出は eventNotOpen で止まり、購読もルールで止まる。7.4-4）
- * 2. 有効な整理券を expired にして memo を消す（件数が多いのでトランザクションではなくバッチで）
- * 3. 列を空にする
+ * 2. 入場記録の有効な整理券と列を空にし、整理券を閉じて memo を消す（件数が多いのでトランザクションではなくバッチで）
  * すでに closed / purged なら何もしない（false を返す）。途中で失敗しても、もう一度呼べば続きから進む。
  */
 export async function closeEvent(db: Firestore, eid: string, now: Date): Promise<boolean> {
@@ -71,32 +70,42 @@ export async function closeEvent(db: Firestore, eid: string, now: Date): Promise
   return changed;
 }
 
-/** 閉場後の後片付け。closed のイベントに対して何度呼んでもよい */
+/**
+ * 閉場後の後片付け。closed のイベントに対して何度呼んでもよい。
+ * 相談中の方は最後まで相談できる: 整理券は無効にせず、閉場の時刻で完了にする（閉場後は端末から操作できないため）。
+ * 有効な整理券を閉じるのは最後。途中で失敗しても有効な整理券が残っているので、定期処理が続きを行う
+ */
 export async function expireRemaining(db: Firestore, eid: string, now: Date): Promise<number> {
   const ts = Timestamp.fromDate(now);
-  const active = await db.collection(paths.tickets(eid)).where('state', 'in', [...ACTIVE_TICKET_STATES]).get();
-  for (let i = 0; i < active.docs.length; i += BATCH) {
-    const batch = db.batch();
-    for (const d of active.docs.slice(i, i + BATCH)) {
-      batch.update(d.ref, { state: 'expired', expiredAt: ts, memo: null, returnDeadline: null });
+  const inBatches = async <T>(items: T[], write: (batch: FirebaseFirestore.WriteBatch, item: T) => void) => {
+    for (let i = 0; i < items.length; i += BATCH) {
+      const batch = db.batch();
+      for (const item of items.slice(i, i + BATCH)) write(batch, item);
+      await batch.commit();
     }
-    await batch.commit();
-  }
-  // 完了・キャンセル済みの memo は消してあるが、念のため残りも消す（索引から外しているので全件読む）
-  const withMemo = (await db.collection(paths.tickets(eid)).get()).docs.filter((d) => d.get('memo') !== null);
-  for (let i = 0; i < withMemo.length; i += BATCH) {
-    const batch = db.batch();
-    for (const d of withMemo.slice(i, i + BATCH)) batch.update(d.ref, { memo: null });
-    await batch.commit();
-  }
-  const queues = await db.collection(`events/${eid}/queues`).get();
-  const batch = db.batch();
-  for (const q of queues.docs) {
-    const queue = q.data() as QueueDoc;
-    if (queue.waiting.length + queue.serving.length + queue.skipped.length > 0) {
-      batch.update(q.ref, { waiting: [], serving: [], skipped: [], updatedAt: ts });
-    }
-  }
-  await batch.commit();
-  return active.size;
+  };
+  // 入場記録の有効な整理券を外す（残すと、もう一度開場したときに画面が「1枚まで」と止めてしまう）
+  const holders = await db.collection(`events/${eid}/visitors`).where('activeTicketId', '!=', null).get();
+  await inBatches(holders.docs, (b, d) => b.update(d.ref, { activeTicketId: null }));
+
+  const queues = (await db.collection(`events/${eid}/queues`).get()).docs.filter((d) => {
+    const q = d.data() as QueueDoc;
+    return q.waiting.length + q.serving.length + q.skipped.length > 0;
+  });
+  await inBatches(queues, (b, d) => b.update(d.ref, { waiting: [], serving: [], skipped: [], updatedAt: ts }));
+
+  // 完了・キャンセル済みの memo は消してあるが、念のため残りも消す（memo は索引から外しているので全件読んで選ぶ）
+  const tickets = (await db.collection(paths.tickets(eid)).get()).docs;
+  const isLive = (d: (typeof tickets)[number]) => isActive((d.data() as TicketDoc).state);
+  await inBatches(tickets.filter((d) => !isLive(d) && d.get('memo') !== null), (b, d) => b.update(d.ref, { memo: null }));
+  const live = tickets.filter(isLive);
+  await inBatches(live, (b, d) =>
+    b.update(
+      d.ref,
+      (d.data() as TicketDoc).state === 'in_progress'
+        ? { state: 'completed', completedAt: ts, memo: null }
+        : { state: 'expired', expiredAt: ts, memo: null, returnDeadline: null },
+    ),
+  );
+  return live.length;
 }

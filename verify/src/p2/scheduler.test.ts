@@ -247,7 +247,7 @@ describe('閉場＋1時間の削除', () => {
     const stats = await read<StatsDoc>(paths.stats('e1', '2027-03-20'));
     expect(stats).toMatchObject({ issued: 2, completed: 1, expired: 1, avgConsultSeconds: 480, gradeTheme: { 高校3年: { 入試: 2 } } });
 
-    for (const c of ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets']) {
+    for (const c of ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets', 'counters']) {
       expect((await db.collection(`events/e1/${c}`).get()).size, c).toBe(0);
     }
 

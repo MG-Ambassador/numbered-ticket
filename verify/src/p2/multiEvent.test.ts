@@ -76,11 +76,12 @@ describe('入場コード: 受付中のイベントが複数あるとき', () =>
     await expect(visitor.enterEvent(deps, anonymous(uid), { code: E2_ENTRY })).resolves.toMatchObject({ eid: 'e2' });
   });
 
-  it('どのイベントのコードでもなければ wrongCode。5回まちがえると締め出す（正しいコードでも）', async () => {
+  it('どのイベントのコードでもなければ wrongCode。5回まちがえると rateLimited（正しいコードなら入れる）', async () => {
     await twoEvents();
     const uid = await user('v4');
     for (let i = 0; i < 5; i++) await expectReason(visitor.enterEvent(deps, anonymous(uid, `198.51.100.${i}`), { code: '0000000' }), 'wrongCode');
-    await expectReason(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: E2_ENTRY }), 'rateLimited');
+    await expectReason(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: '0000000' }), 'rateLimited');
+    await expect(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: E2_ENTRY })).resolves.toMatchObject({ eid: 'e2' });
     // 別の端末は影響を受けない
     const other = await user('v5');
     await expect(visitor.enterEvent(deps, anonymous(other, '192.0.2.5'), { code: E2_ENTRY })).resolves.toMatchObject({ eid: 'e2' });

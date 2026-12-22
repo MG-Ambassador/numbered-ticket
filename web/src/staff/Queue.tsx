@@ -8,7 +8,9 @@ import {
   DEFAULTS,
   FACULTY_SLOT_ID,
   FUNCTION_NAMES,
+  consultWarnMinutes,
   formatDuration,
+  isPastLastCall,
   paths,
   type BoardDoc,
   type CallNextResponse,
@@ -22,16 +24,15 @@ import {
   type TicketRequest,
 } from '@nt/shared';
 import { call, errorMessage } from '../lib/api';
-import { useDoc, useNow, useQuery } from '../lib/hooks';
+import { useDoc, useKeepAwake, useNow, useQuery } from '../lib/hooks';
 import { Header, Icon, Loading, Notice, Switch } from '../ui';
 import type { StaffContext } from './StaffApp';
 import './staff.css';
 
 /** S-06: 完了・保留は5秒待ってから送る（そのあいだに取り消せる。ほかの場所を押すとすぐ送る） */
 const UNDO_MS = 5000;
-/** S-04: 呼出3分超で口頭呼出を促す、相談15分超で区切りを促す */
+/** S-04: 呼出3分超で口頭呼出を促す。相談は目安の1.5倍（consultWarnMinutes）で区切りを促す */
 const CALL_WARN_MS = 3 * 60_000;
-const CONSULT_WARN_MS = 15 * 60_000;
 /** 教員相談の列は長いので、先頭から何組まで出すか */
 const FACULTY_ROWS = 10;
 
@@ -60,6 +61,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
     `tickets:${eid}:${slotId}`,
   );
   const now = useNow(500);
+  useKeepAwake();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -159,12 +161,15 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
   const phase: Phase =
     pending?.kind === 'complete' ? 'done' : !current || pending?.kind === 'skip' ? 'idle' : current.state === 'calling' ? 'calling' : 'serving';
   const elapsed = current ? now - current.since.toMillis() : 0;
+  const warnMinutes = consultWarnMinutes(s.consultMinutes ?? event.consultMinutes);
   const callLate = phase === 'calling' && elapsed > CALL_WARN_MS;
-  const over = phase === 'serving' && elapsed > CONSULT_WARN_MS;
+  const over = phase === 'serving' && elapsed > warnMinutes * 60_000;
 
   const pauseText =
     bs?.status === 'paused' ? (bs.pauseReason === 'global' ? '会場全体の受付停止中' : bs.pauseReason === 'limit' ? '上限に達したため受付停止中' : '新しい受付を停止中') : null;
-  const statusLine = `${!open ? '開場前' : pauseText ?? '受付中'} · 上限 ${s.queueLimit}組`;
+  // 担当が止めていなくても、待ち時間の目安が閉場までの残り時間を超えると新しい受付は止まる
+  const lastCall = open && !pauseText && !!bs && isPastLastCall(bs, event.closesAt.toMillis(), now);
+  const statusLine = `${!open ? '開場前' : pauseText ?? (lastCall ? '最終受付を過ぎたため受付終了' : '受付中')} · 上限 ${s.queueLimit}組`;
   const title = s.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}` : `教員相談 · ブース ${myBooth ?? ''}`;
   const whereTo = s.kind === 'student' ? (s.location ? `ブース ${s.location}` : 'ブース') : `ブース ${myBooth ?? ''}`;
   const nameOf = (t: Ticket | undefined) => (t ? `${t.callName}さん` : '');
@@ -338,7 +343,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
               {(callLate || over) && (
                 <div className={`stf-warn${over ? ' strong' : ''}`}>
                   <Icon name="clock" size={20} />
-                  {over ? '15分を過ぎました。区切りをお願いします' : '3分たちました。口頭でも呼んでください'}
+                  {over ? `${warnMinutes}分を過ぎました。区切りをお願いします` : '3分たちました。口頭でも呼んでください'}
                 </div>
               )}
             </>

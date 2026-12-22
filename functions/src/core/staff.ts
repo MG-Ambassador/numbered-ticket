@@ -27,7 +27,7 @@ import { BOOTH, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, normalizeCode, t
 import { requireAnonymous, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
 import { findActiveEvents } from './event.js';
-import { rateLimitRef, readRateLimit, recordFailure, retryAfterSeconds } from './rateLimit.js';
+import { rateLimitRef, recordWrongCode } from './rateLimit.js';
 import {
   callNextOp,
   completeConsultOp,
@@ -78,13 +78,10 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
   // 受付中のイベントが複数あっても、コードが一致したイベントのスタッフになる
   const { anchor, all } = await findActiveEvents(db);
   const deviceRef = rateLimitRef(db, anchor.eid, deps.rateLimitSecret(), 'staffDevice', me.uid);
+  const ipRef = rateLimitRef(db, anchor.eid, deps.rateLimitSecret(), 'staffIp', me.ip ?? 'unknown');
   const code = normalizeCode(req?.code, 8);
 
   const result = await runTx(db, async (tx) => {
-    const device = await readRateLimit(tx, deviceRef, RATE_LIMITS.staffPerDevice, now);
-    const wait = retryAfterSeconds(device, now);
-    if (wait) return { ok: false as const, retryAfterSeconds: wait };
-
     // すべてのイベントのコードと照合してから決める（途中で抜けない）。同じコードが複数のイベントにあれば開場が早いほう
     const secrets = await Promise.all(all.map(({ eid }) => tx.get(db.doc(paths.secretCodes(eid)))));
     let found: { target: (typeof all)[number]; hit: NonNullable<ReturnType<typeof matchStaffCode>> } | null = null;
@@ -94,8 +91,9 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
       if (hit && !found) found = { target, hit };
     });
     if (!found) {
-      recordFailure(tx, device, now);
-      return { ok: false as const, retryAfterSeconds: null };
+      // 試行制限は、まちがえたときだけ見る。上限に達した端末・IP でも、正しいコードなら入れる
+      const wait = await recordWrongCode(tx, [[deviceRef, RATE_LIMITS.staffPerDevice], [ipRef, RATE_LIMITS.staffPerIp]], now);
+      return { ok: false as const, retryAfterSeconds: wait };
     }
     const { target, hit } = found as { target: (typeof all)[number]; hit: NonNullable<ReturnType<typeof matchStaffCode>> };
     const { eid, event } = { eid: target.eid, event: target.event };

@@ -95,7 +95,8 @@ export async function startConsultOp(tx: Transaction, db: Firestore, c: QueueTar
     updatedAt: ts,
   };
   tx.update(ticketRef, { state: 'in_progress', startedAt: ts, staffUid: actor });
-  saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
+  // 呼出中→相談中では board の中身が変わらない。書くと更新時刻だけが変わり、購読中の全員に配信されるので書かない
+  tx.set(db.doc(paths.queue(c.eid, c.slotId)), queue);
 }
 
 /** 完了。問診メモをすぐ消し、相談時間を目安時間の材料にする */
