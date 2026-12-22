@@ -117,7 +117,7 @@ export function VisitorApp() {
         <Header eyebrow="個別相談 · CONSULTATION" />
         <div className="card pad">
           <h1 className="t2">本日の受付は終了しました</h1>
-          <p className="p">ご来場ありがとうございました。整理券と聞きたいことのメモは削除しました。</p>
+          <p className="p">ご来場ありがとうございました。ご相談中の方は、そのまま最後までご相談ください。聞きたいことのメモは削除しました。</p>
           <button type="button" className="btn2" style={{ marginTop: 16 }} onClick={() => setReenter(true)}>
             別の入場コードで入る
           </button>

@@ -73,11 +73,15 @@ export type SlotKind = (typeof SLOT_KINDS)[number];
 /** 教員相談は全学1本の列なので、枠も1つだけ */
 export const FACULTY_SLOT_ID = 'faculty';
 
-/** 試行制限（V-01・S-01）。窓はいずれも10分。失敗した回数だけ数える */
+/**
+ * 試行制限（V-01・S-01）。窓はいずれも10分。失敗した回数だけ数える。
+ * 上限に達しても、正しいコードなら入れる（会場の Wi-Fi は全員が同じ IP になりうるため。2026-12-22 決定）
+ */
 export const RATE_LIMITS = {
   entryPerDevice: { windowSeconds: 600, max: 5 },
   entryPerIp: { windowSeconds: 600, max: 50 },
   staffPerDevice: { windowSeconds: 600, max: 3 },
+  staffPerIp: { windowSeconds: 600, max: 50 },
 } as const;
 
 /** TTL（expireAt）は閉場からこの時間後。閉場＋1時間の削除が漏れた場合の保険 */

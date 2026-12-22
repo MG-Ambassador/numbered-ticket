@@ -12,6 +12,8 @@ import {
   type AdminRequest,
   type AuditAction,
   type AuditLogDoc,
+  type BoardDoc,
+  type BoardSlot,
   type CallNextResponse,
   type CreateEventResponse,
   type DashboardResponse,
@@ -677,8 +679,18 @@ async function forceRelease(deps: Deps, me: Caller, eid: string, slotId: string,
 // A-06 ダッシュボード・A-07 統計
 // ---------------------------------------------------------------------------
 
-/** 警告のしきい値（10分あたり）。1時間に約84組の処理なので、10分で30件の発券は明らかに多い */
-export const WARN = { issuedLast10m: 30, staffFailuresLast10m: 10, entryFailuresLast10m: 30 } as const;
+/**
+ * 発券の急増とみなす枚数（10分あたり）。会場が10分で対応できる組数の2倍で、小さい会場でも30枚までは鳴らさない。
+ * 開場から20分は、待ち列が一斉に埋まるのが普通なので、列の上限の合計を足す
+ */
+export function issueSpikeThreshold(slots: Pick<BoardSlot, 'activeBooths' | 'avgConsultSeconds' | 'queueLimit'>[], opensAtMs: number, nowMs: number): number {
+  const per10m = slots.reduce((n, s) => n + (s.activeBooths * 600) / Math.max(60, s.avgConsultSeconds), 0);
+  const opening = nowMs < opensAtMs + 20 * 60_000;
+  return Math.max(30, Math.ceil(per10m * 2)) + (opening ? slots.reduce((n, s) => n + s.queueLimit, 0) : 0);
+}
+
+/** コードの失敗の警告のしきい値（10分あたり） */
+export const WARN = { staffFailuresLast10m: 10, entryFailuresLast10m: 30 } as const;
 
 async function dashboard(deps: Deps, eid: string): Promise<DashboardResponse> {
   const { db } = deps;
@@ -688,24 +700,30 @@ async function dashboard(deps: Deps, eid: string): Promise<DashboardResponse> {
   // 会場全体の数なので、受付中のどのイベントのダッシュボードにも同じ値を出す。受付中でないイベントは自分の記録を見る
   const active = await listActiveEvents(db);
   const limitsEid = active.some((a) => a.eid === eid) ? active[0]!.eid : eid;
-  const [issued, limits] = await Promise.all([
+  const [issued, limits, eventSnap, boardSnap] = await Promise.all([
     db.collection(paths.tickets(eid)).where('createdAt', '>=', since).count().get(),
     db.collection(`events/${limitsEid}/rateLimits`).get(),
+    db.doc(paths.event(eid)).get(),
+    db.doc(paths.board(eid)).get(),
   ]);
-  let entry = 0;
-  let staff = 0;
+  const sum = { entryDevice: 0, entryIp: 0, staffDevice: 0, staffIp: 0 };
   for (const d of limits.docs) {
     const n = ((d.get('failures') as Timestamp[] | undefined) ?? []).filter((t) => t.toMillis() >= since.toMillis()).length;
-    if (d.id.startsWith('entryDevice_')) entry += n; // IP 側と二重に数えないよう端末側だけ
-    if (d.id.startsWith('staffDevice_')) staff += n;
+    const scope = d.id.split('_')[0]!;
+    if (Object.hasOwn(sum, scope)) sum[scope as keyof typeof sum] += n;
   }
+  // 同じ失敗を端末と IP の両方に記録しているので、足さずに多いほうを使う（1台で続けて試すと、端末側は少ない上限で止まる）
+  const entry = Math.max(sum.entryDevice, sum.entryIp);
+  const staff = Math.max(sum.staffDevice, sum.staffIp);
   const res: DashboardResponse = {
     issuedLast10m: issued.data().count,
     entryFailuresLast10m: entry,
     staffFailuresLast10m: staff,
     warnings: [],
   };
-  if (res.issuedLast10m >= WARN.issuedLast10m) res.warnings.push('issueSpike');
+  const event = eventSnap.data() as EventDoc | undefined;
+  const slots = Object.values((boardSnap.data() as BoardDoc | undefined)?.slots ?? {});
+  if (event && res.issuedLast10m >= issueSpikeThreshold(slots, event.opensAt.toMillis(), now.getTime())) res.warnings.push('issueSpike');
   if (staff >= WARN.staffFailuresLast10m) res.warnings.push('staffCodeFailures');
   if (entry >= WARN.entryFailuresLast10m) res.warnings.push('entryCodeFailures');
   return res;

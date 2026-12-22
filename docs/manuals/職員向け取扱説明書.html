@@ -441,7 +441,7 @@ html { scroll-behavior: smooth; }
     <div class="term"><h4>スタッフコード（8桁）</h4><p>学生スタッフと教員がログインに使う数字です。<b>学生は枠ごとに別の番号</b>、教員は全員共通の番号です。</p><p class="ex">例：5182-9364</p></div>
     <div class="term"><h4>上限（じょうげん）</h4><p>1つの列に並べる組数の上限です。いっぱいになると、その列は自動で受付を止めます。</p><p class="ex">学生の枠は1〜10組（最初は5組）、教員相談は10〜80組（最初は40組）</p></div>
     <div class="term"><h4>一時停止</h4><p>新しい整理券の受付だけを止めることです。<b>すでに並んでいる人はそのまま呼べます。</b>休憩や交代のときに使います。</p></div>
-    <div class="term"><h4>不在（ふざい）／復帰（ふっき）</h4><p>呼んでも来ない人を「不在」にします。その人が決められた時間内（最初は10分）に来れば、「復帰」で列の先頭に戻せます。</p></div>
+    <div class="term"><h4>不在（ふざい）／復帰（ふっき）</h4><p>呼んでも来ない人を「不在」にします。その人が決められた時間内（最初は15分）に来れば、「復帰」で列の番号順の位置に戻せます。</p></div>
     <div class="term"><h4>開場／閉場</h4><p>受付を始めること／終えることです。<b>閉場すると元に戻せません。</b>残っていた整理券と相談メモは消えます。</p></div>
     <div class="term"><h4>ブース</h4><p>相談をする机の場所です。「A-1」「F-2」のような記号で表します。来場者の呼出画面にこの記号が出ます。</p></div>
     <div class="term"><h4>問診メモ</h4><p>来場者が整理券を取るときに書く「聞きたいこと」です（書かなくてもよい）。スタッフが事前に読めます。閉場で自動的に消えます。</p></div>
@@ -829,12 +829,12 @@ html { scroll-behavior: smooth; }
     </div>
     <ol class="steps">
       <li><div><p><span class="btnname dark">次の方を呼ぶ</span> を押すと、列の先頭の方のスマホに「お呼び出しです」と大きく出ます。来場者が「いま向かいます」を押すと、あなたの画面に <span class="a-chip ok" style="font-size:13px">向かっています</span> と出ます。</p></div></li>
-      <li><div><p>来場者が来たら、整理券の番号を見せてもらって確かめ、<span class="btnname dark">相談を始める</span> を押します。相談の時間が数えられます（15分を過ぎると文字の色が変わります）。</p></div></li>
+      <li><div><p>来場者が来たら、整理券の番号を見せてもらって確かめ、<span class="btnname dark">相談を始める</span> を押します。相談の時間が数えられます（目安の1.5倍、10分なら15分を過ぎると文字の色が変わります）。</p></div></li>
       <li><div><p>相談が終わったら <span class="btnname dark">相談を終える</span> を押します。①に戻って、次の方を呼びます。</p></div></li>
     </ol>
     <ul class="legend">
       <li><span class="pinno">A</span><div><b>問診メモを読む</b>　「お待ちの方」の行を押すと、その方の「聞きたいこと」が開きます。相談の前に読んで、資料を準備できます。</div></li>
-      <li><span class="pinno">B</span><div><b>呼んでも来ないとき</b>　3分たっても来なければ、まず声に出して番号を呼んでください。それでも来なければ <span class="btnname">不在</span> を押します。その方は「不在」の行に移り、決められた時間（ふつう10分）のうちに来れば、<span class="btnname">復帰</span> を押して列の先頭に戻せます。</div></li>
+      <li><span class="pinno">B</span><div><b>呼んでも来ないとき</b>　3分たっても来なければ、まず声に出して番号を呼んでください。それでも来なければ <span class="btnname">不在</span> を押します。その方は「不在」の行に移り、決められた時間（ふつう15分）のうちに来れば、<span class="btnname">復帰</span> を押して列の番号順の位置に戻せます。</div></li>
     </ul>
 
     <div class="fig">
@@ -924,7 +924,7 @@ html { scroll-behavior: smooth; }
         <span>学生相談 A-1 へお越しください。</span>
         <div style="flex:1"></div>
         <div class="a-btn-on-ink">いま向かいます</div>
-        <span class="a-sm">間に合わなかった場合も、10分以内にお越しいただければ先頭でご案内します。</span>
+        <span class="a-sm">間に合わなかった場合も、15分以内にお越しいただければ、番号の順にご案内します。</span>
       </div>
       <p class="caption"><b>5. 呼出</b>　画面いっぱいに出る</p>
     </div>
@@ -937,7 +937,7 @@ html { scroll-behavior: smooth; }
       <tr><td>QR を読んでも数字を入れろと出る</td><td>「ポスターに書いてある7桁の数字を入れてください」</td></tr>
       <tr><td>もう1枚取りたい</td><td>「整理券はお一人1枚までです。いまの整理券をキャンセルすると、ほかの相談を選べます」</td></tr>
       <tr><td>呼ばれたか心配</td><td>「画面を開いたままにしておけば、順番が来ると画面いっぱいに出ます。スマホをロックすると届きません」</td></tr>
-      <tr><td>呼ばれたのに間に合わなかった</td><td>「呼ばれてから10分以内なら、ブースのスタッフに声をかければ先頭に戻してもらえます」（時間は設定によります）</td></tr>
+      <tr><td>呼ばれたのに間に合わなかった</td><td>「呼ばれてから15分以内なら、ブースのスタッフに声をかければ列に戻してもらえ、番号の順に呼ばれます」（時間は設定によります）</td></tr>
       <tr><td>名前や学校名を書くの？</td><td>「書かなくて大丈夫です。番号だけで区別しています」</td></tr>
       <tr><td>画面がずっと「まもなく受付を始めます」</td><td>開場時刻の前です。開場時刻になれば自動で始まります。</td></tr>
     </tbody>
@@ -973,7 +973,7 @@ html { scroll-behavior: smooth; }
         <path d="M392 92 H456" stroke="var(--ink)" stroke-width="2.5" marker-end="url(#ar)"/><text x="424" y="52">相談を始める</text>
         <path d="M612 92 H676" stroke="var(--ink)" stroke-width="2.5" marker-end="url(#ar)"/><text x="644" y="52">相談を終える</text>
         <path d="M315 126 V216" stroke="var(--warn)" stroke-width="2.5" marker-end="url(#ar)"/><text x="350" y="176" text-anchor="start" fill="var(--warn)">不在（来ない）</text>
-        <path d="M238 240 C150 210 110 170 100 128" stroke="var(--staff)" stroke-width="2.5" fill="none" marker-end="url(#ar)"/><text x="205" y="160" text-anchor="start" fill="var(--staff)">復帰（先頭へ）</text>
+        <path d="M238 240 C150 210 110 170 100 128" stroke="var(--staff)" stroke-width="2.5" fill="none" marker-end="url(#ar)"/><text x="205" y="160" text-anchor="start" fill="var(--staff)">復帰（番号順）</text>
         <path d="M392 252 H456" stroke="var(--ink-soft)" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ar)"/><text x="424" y="310">時間切れ</text>
         <path d="M95 126 V216" stroke="var(--ink-soft)" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ar)"/><text x="86" y="166" text-anchor="end" font-size="13">来場者が</text><text x="86" y="184" text-anchor="end" font-size="13">取り消す</text>
       </g>
@@ -1017,7 +1017,7 @@ html { scroll-behavior: smooth; }
       <p>スタッフコードの失敗：伝えた番号がまちがっていないか、学生・教員に確かめてください。だれかが番号を当てずっぽうで試している可能性もあります。心配なときはスタッフコードを作り直してください。</p>
     </div></details>
     <details><summary>来場者が「呼ばれていないのに、もう番が過ぎていた」と言う</summary><div class="ans">
-      <p>スマホを閉じていたりロックしていたりすると、呼び出しは届きません。呼ばれてから決められた時間（ふつう10分）のうちなら、担当のスタッフが <span class="btnname">復帰</span> を押して列の先頭に戻せます。時間を過ぎていたら、整理券を取り直してもらってください。</p>
+      <p>スマホを閉じていたりロックしていたりすると、呼び出しは届きません。呼ばれてから決められた時間（ふつう15分）のうちなら、担当のスタッフが <span class="btnname">復帰</span> を押して列の番号順の位置に戻せます。時間を過ぎていたら、整理券を取り直してもらってください。</p>
     </div></details>
     <details><summary>ある学生の列にばかり人が集まる／ある列が「一時停止中」のまま</summary><div class="ans">
       <p>列がいっぱい（上限に達した）になると、自動で受付が止まります。「当日」のタブで、状態の下に「上限到達」と出ていればこれです。相談が進んで列が減ると自動で再開します。上限を増やしたいときは <b>＋</b> を押してください。</p>

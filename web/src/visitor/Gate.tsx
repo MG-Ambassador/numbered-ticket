@@ -1,10 +1,9 @@
 // V-01 入場ゲート。QR の #code= は読み込んだ直後に URL から消す
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signInAnonymously } from 'firebase/auth';
-import { FUNCTION_NAMES, digitsOnly, formatCode, formatDuration, type EnterEventRequest, type EnterEventResponse } from '@nt/shared';
+import { FUNCTION_NAMES, digitsOnly, formatCode, type EnterEventRequest, type EnterEventResponse } from '@nt/shared';
 import type { Clients } from '../firebase';
 import { call, toApiError } from '../lib/api';
-import { useNow } from '../lib/hooks';
 import { Brand, FudamaruMark, Icon, Logo, Notice } from '../ui';
 
 /** URL の #code= を取り出して消す（履歴にも残さない） */
@@ -18,10 +17,7 @@ function takeCodeFromHash(): string | null {
 export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventResponse) => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [lockUntil, setLockUntil] = useState(0);
   const [checking, setChecking] = useState(false);
-  const now = useNow();
-  const locked = lockUntil > now;
   const started = useRef(false);
 
   async function enter(digits: string) {
@@ -39,9 +35,8 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
       onEntered(res);
     } catch (e) {
       const err = toApiError(e);
-      if (err.reason === 'rateLimited' && err.details?.retryAfterSeconds) {
-        setLockUntil(Date.now() + err.details.retryAfterSeconds * 1000);
-        setError(null);
+      if (err.reason === 'rateLimited') {
+        setError('掲示の数字と異なっています。会場のポスターにある7桁を確かめるか、QRコードを読み取ってください。');
       } else if (err.reason === 'wrongCode') {
         setError('掲示の数字と少し異なっているようです。会場のポスターにある7桁をご確認ください。');
       } else {
@@ -65,7 +60,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!locked && !checking) void enter(code);
+    if (!checking) void enter(code);
   }
 
   if (checking) {
@@ -115,14 +110,9 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
           onChange={(e) => setCode(digitsOnly(e.target.value).slice(0, 7))}
           aria-invalid={error ? true : undefined}
           aria-describedby="v-code-help"
-          disabled={locked}
         />
         <div id="v-code-help">
-          {locked ? (
-            <Notice kind="warn" icon="clock">
-              しばらく時間をおいてから、もう一度お試しください（あと {formatDuration(lockUntil - now)}）。
-            </Notice>
-          ) : error ? (
+          {error ? (
             <Notice kind="danger" icon="alert">
               {error}
             </Notice>
@@ -130,7 +120,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
             <p className="small p">会場のポスターにある7桁をご入力ください。QRコードを読み取った方は入力不要です。</p>
           )}
         </div>
-        <button className="btn" type="submit" disabled={locked} style={{ marginTop: 16 }}>
+        <button className="btn" type="submit" style={{ marginTop: 16 }}>
           入場する
           <Icon name="chev" />
         </button>

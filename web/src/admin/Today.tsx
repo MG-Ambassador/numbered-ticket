@@ -5,6 +5,8 @@ import {
   ACTIVE_TICKET_STATES,
   DEFAULTS,
   FACULTY_SLOT_ID,
+  consultWarnMinutes,
+  estimateWaitMinutes,
   paths,
   type BoardDoc,
   type DashboardResponse,
@@ -17,7 +19,7 @@ import { errorMessage } from '../lib/api';
 import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Notice, Switch } from '../ui';
 import { AIcon, Badge, Pill } from './AIcon';
-import { buildBooths, estimateWaitMinutes, isStudentView, OPERATOR_LABELS, ticketNo, type BoothView } from './boothModel';
+import { buildBooths, isStudentView, OPERATOR_LABELS, ticketNo, type BoothView } from './boothModel';
 import { EVENT_STATE_LABELS, type AdminEvent } from './Console';
 import type { GoFn } from './routes';
 import { useConfirm } from './Confirm';
@@ -115,9 +117,9 @@ export function Today({
   const totalServing = b ? Object.values(b.slots).reduce((n, s) => n + s.servingNumbers.length, 0) : 0;
   const totalHeld = booths.filter((x) => x.kind === 'student').reduce((n, x) => n + x.held.length, 0) + (qById.get(FACULTY_SLOT_ID)?.skipped.length ?? 0);
 
-  // ブース平均の待ち時間（待ちのある列だけの平均。教員相談は1列として数える）
+  // ブース平均の待ち時間（待ちのある列だけの平均。教員相談は1列として数える）。来場者の画面の「いま並ぶと」と同じ計算
   const waitingCols = [...students, ...faculty.slice(0, 1)].filter((x) => x.waiting.length > 0);
-  const avgWait = waitingCols.length ? Math.round(waitingCols.reduce((n, x) => n + estimateWaitMinutes(x), 0) / waitingCols.length) : 0;
+  const avgWait = waitingCols.length ? Math.round(waitingCols.reduce((n, x) => n + (b?.slots[x.slotId] ? estimateWaitMinutes(b.slots[x.slotId]!, x.waiting.length) : 0), 0) / waitingCols.length) : 0;
 
   function staffLabel(uid: string): { text: string; stale: boolean; at?: string } {
     const s = staffById.get(uid);
@@ -174,6 +176,9 @@ export function Today({
       const st = staffLabel(booth.staffUid);
       if (!st.stale) continue;
       const x = booths.find((v) => v.slotId === slotId && (v.kind === 'faculty' ? v.deviceUid === booth.staffUid : true));
+      // 相談中は端末を触らず画面が消えていることがあるので、区切りを促す時間までは応答がなくても注意しない
+      const talk = q.serving.find((e) => e.staffUid === booth.staffUid && e.state === 'in_progress');
+      if (talk && now - talk.since.toMillis() < consultWarnMinutes(x?.consultMin ?? event.consultMinutes) * 60_000) continue;
       const name = x ? label(x) : slotId;
       attention.push({
         key: `stale-${slotId}-${booth.staffUid}`,
@@ -459,7 +464,7 @@ export function Today({
                     onClick={() =>
                       confirm({
                         title: '閉場しますか',
-                        body: '残っている整理券をすべて無効にし、問診メモを消します。元に戻せません。閉場の1時間後に統計を残して削除します。',
+                        body: '待っている方の整理券をすべて無効にし（相談中の方は完了にします）、問診メモを消します。元に戻せません。閉場の1時間後に統計を残して削除します。',
                         confirmLabel: '閉場する',
                         danger: true,
                         run: () => act(() => session.api({ op: 'closeEvent', eid }), '閉場しました'),

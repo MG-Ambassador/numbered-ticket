@@ -38,7 +38,8 @@ V-01 の「端末ごと 5回/10分、IP ごと 50回/10分」は**失敗した�
 
 - 端末 = 匿名ユーザーの uid。IP = `X-Forwarded-For` の末尾（7.4-3）。取れなければ `unknown`
 - 保存先は `events/{eid}/rateLimits/{scope}_v1_<HMAC>`。uid・IP は `RATE_LIMIT_SECRET` の HMAC-SHA256 にしてから使い、TTL（`expireAt`）で消す
-- 値は `shared` の `RATE_LIMITS`。スタッフコード（S-01、3回/10分）も同じ仕組みを使う
+- 値は `shared` の `RATE_LIMITS`。スタッフコード（S-01、端末ごと 3回・IP ごと 50回/10分）も同じ仕組みを使う
+- 上限に達しても、**正しいコードなら入れる**（2026-12-22 決定。会場の Wi-Fi で、ほかの人のまちがいに巻き込まれて入れなくなるのを防ぐ）。上限後の誤りには `rateLimited` を返すが、総当たりを止める働きはないので、守りはコードの桁数とダッシュボードの警告（失敗の急増 → コードの再発行）になる
 
 ### 5. board は列を書くトランザクションの中で、その枠の分だけ書き直す
 
@@ -77,7 +78,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `heartbeat` | `staff.lastSeenAt` の更新（生存確認） |
 | `callNext`（S-04） | 列の先頭を呼ぶ。**1人のスタッフが同時に対応できるのは1組**（`busy`）。開場中のみ。受付停止中も呼べる |
 | `startConsult` / `completeConsult`（S-04） | 呼んだ本人だけが操作できる。完了で `memo` を消し、相談時間（開始→完了）を `recentDurations` の先頭に入れる |
-| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、待ち列の番号順の位置へ戻る（列はいつも番号の小さい順。上限超過可）。復帰はその列の担当なら誰でも押せる |
+| `skipTicket` / `returnTicket`（S-05） | 保留（内部名は skipped）は `skipReturnMinutes`（既定 15 分）後が期限。期限ちょうどまでは復帰でき、待ち列の番号順の位置へ戻る（列はいつも番号の小さい順。上限超過可）。復帰はその列の担当なら誰でも押せる。`returnTicket { startNow: true }` は列に戻さず、その場で相談を始める（先に呼ぶ番号の方がいれば `notNext`） |
 | `setSlotPaused`（S-07） | 自分の列の受付停止・再開。教員はブース未設定でも可 |
 | `setQueueLimit`（S-08） | 学生 1〜10（1刻み）、教員 10〜80（5刻み）。`auditLog` に `queueLimit.change`（from/to）を残す。下げても並んでいる方はそのまま |
 
@@ -101,7 +102,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 | `reopenEvent`（`event.operate`） | 下の「閉場後の再開」 |
 | `openEvent` / `closeEvent` / `setGlobalPaused` / `updateSlotSettings` / `forceRelease`（A-05） | 下の「当日の操作」 |
 | `queueAction`（`queue.operate`） | 管理者が PC から列（学生枠・PC で運用する教員ブース）を操作する。下の「管理者の列操作」 |
-| `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。統計は当日の整理券から計算するだけ（保存は定期処理） |
+| `dashboard` / `previewStats`（A-06・A-07） | 直近10分の発券数とコードの失敗数、警告。発券の急増は、会場が10分で対応できる組数の2倍（最低30枚）以上で、開場から20分は列の上限の合計を足す（`issueSpikeThreshold`）。統計は当日の整理券から計算するだけ（保存は定期処理） |
 
 **コード（A-03）**: `crypto.randomInt` で作り、推測されやすいもの（数字が3種類以下、同じ数字が4連続、1ずつ増減する並び、4桁以下の繰り返し、8桁の日付）は作り直す。スタッフコードは教員共通の1つ（`facultyCode`）と学生枠ごとの1つずつ（`slotCodes`）。学生枠のコードは枠の登録で作り、枠の削除で消す。再発行は入場・教員・枠ごとにできる。どのコードも先頭4桁が重ならないようにする。ポスターの QR は `entryUrl(origin, code)`（`<公開URL>/#code=<入場コード>`）。
 
@@ -123,7 +124,7 @@ openssl rand -base64 32 | firebase functions:secrets:set RATE_LIMIT_SECRET --pro
 
 **当日の操作（A-05）**:
 
-- 閉場（`closeEvent`）: ①状態を closed にする（以降の発券・呼出は止まり、購読もルールで止まる）②有効な整理券を expired にして問診メモを消す ③列を空にする。②③はバッチで行い、途中で失敗しても再実行で続きから進む。定期処理（P2-4）もこれを使う
+- 閉場（`closeEvent`）: ①状態を closed にする（以降の発券・呼出は止まり、購読もルールで止まる）②入場記録の有効な整理券を外し、列を空にする ③有効な整理券を expired（相談中は completed）にして問診メモを消す。②③はバッチで行い、途中で失敗しても再実行で続きから進む。定期処理（P2-4）もこれを使う
 - 全体の一時停止: board を全枠作り直す。列ごとの停止の設定は残る
 - 強制解除: 学生の占有・教員のブースを外す。対応中の整理券は列に残し `staffUid` を null にして、次にその列を担当したスタッフが引き継げるようにした（壊れた端末の対応中が宙に浮かないように）
 
@@ -176,7 +177,8 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 
 - Emulator では、同時実行のテストでロック待ちが長くなるとトランザクションが閉じられ、SDK が再試行しない `INVALID_ARGUMENT: Transaction is invalid or closed` で失敗していた（全体を流すと3回に1回ほど）。これも再試行の対象にした。コミットされていないので試し直して安全
 - 20人同時の発券は Emulator で 8〜13 秒かかる（ロック待ち）。テストの制限時間は 60 秒にした。本番の速さは P4 で計測する
-- 発券はどの枠でも `events/{eid}` の採番で競合する。1日150組なら問題ない見込みだが、P4 の負荷テストで p95 を確かめる
+- 採番は `events/{eid}/counters/tickets`（無ければイベントの `nextTicketNumber` から始める）。発券どうしは競合するが、呼出などほかの操作とは競合せず、イベントを購読している全員への配信も起きない。相談開始は board の中身が変わらないので board を書かない
+- 最終受付: いま並んだときの待ち時間の目安（`estimateWaitMinutes`）が閉場までの残り時間を超えたら `lastCall` で断る（`isPastLastCall`。画面も同じ式で受付終了と出す）
 
 ### 11. 定期処理（3.4）
 

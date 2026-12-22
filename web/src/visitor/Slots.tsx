@@ -9,6 +9,7 @@ import {
   estimateWaitMinutes,
   eventHasFaculty,
   eventHasStudents,
+  isPastLastCall,
   paths,
   type BoardDoc,
   type BoardSlot,
@@ -22,13 +23,17 @@ import {
   type TicketDoc,
 } from '@nt/shared';
 import { call, toApiError } from '../lib/api';
-import { useDoc, useQuery } from '../lib/hooks';
+import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Avatar, Header, Icon, Loading, Notice, StatusChip } from '../ui';
 import type { VisitorContext } from './VisitorApp';
 
 type SlotWithId = SlotDoc & { id: string };
 
-const REASON_STATE: Partial<Record<ErrorReason, Pick<BoardSlot, 'status' | 'pauseReason'>>> = {
+/** 画面で使う枠の状態。lastCall は時刻で決まるので board には無く、ここで足す */
+type SlotView = BoardSlot & { lastCall?: boolean };
+
+const REASON_STATE: Partial<Record<ErrorReason, Pick<BoardSlot, 'status' | 'pauseReason'> & { lastCall?: boolean }>> = {
+  lastCall: { status: 'paused', pauseReason: null, lastCall: true },
   full: { status: 'paused', pauseReason: 'limit' },
   slotPaused: { status: 'paused', pauseReason: 'staff' },
   globalPaused: { status: 'paused', pauseReason: 'global' },
@@ -56,9 +61,13 @@ function estText(m: number): string {
 }
 
 /** 受け付けられない理由の文言（V-03「停止中・満員なら理由を表示」） */
-function blockedText(b: BoardSlot, who: 'student' | 'faculty'): string | null {
+function blockedText(b: SlotView, who: 'student' | 'faculty'): string | null {
   if (b.status === 'preparing') return who === 'student' ? 'まもなく受付を始めます。' : '教員がブースにつくまでお待ちください。';
   if (b.status !== 'paused') return null;
+  if (b.lastCall)
+    return who === 'student'
+      ? '閉場までにご案内できない見込みのため、受付を終了しました。ほかの相談員をご覧ください。'
+      : '閉場までにご案内できない見込みのため、受付を終了しました。';
   if (b.pauseReason === 'global') return 'ただいま会場全体で新しい整理券の受付を一時停止しています。再開まで少しお待ちください。';
   if (b.pauseReason === 'limit')
     return who === 'student'
@@ -83,6 +92,7 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
   const [filters, setFilters] = useState<string[]>([]);
   const [sheet, setSheet] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const now = useNow(10_000);
 
   const all: SlotWithId[] = slots.status === 'ok' ? slots.data : [];
   const students = all.filter((s): s is StudentSlotDoc & { id: string } => s.kind === 'student');
@@ -99,7 +109,16 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
       </main>
     );
   }
-  const b = board.data;
+  const closesAt = ctx.event.closesAt.toMillis();
+  const b = {
+    ...board.data,
+    slots: Object.fromEntries(
+      Object.entries(board.data.slots).map(([id, s]): [string, SlotView] => [
+        id,
+        (s.status === 'available' || s.status === 'accepting') && isPastLastCall(s, closesAt, now) ? { ...s, status: 'paused', lastCall: true } : s,
+      ]),
+    ),
+  };
   const fb = b.slots[FACULTY_SLOT_ID];
   const shown = filters.length ? students.filter((s) => s.profile.tags.some((t) => filters.includes(t))) : students;
   const acceptingStudents = students.filter((s) => {
@@ -193,7 +212,7 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
   );
 }
 
-function StudentTile({ slot, b, onPick }: { slot: StudentSlotDoc & { id: string }; b: BoardSlot; onPick: () => void }) {
+function StudentTile({ slot, b, onPick }: { slot: StudentSlotDoc & { id: string }; b: SlotView; onPick: () => void }) {
   const off = b.status === 'paused' || b.status === 'preparing';
   const w = b.waitingNumbers.length;
   const p = slot.profile;
@@ -234,7 +253,7 @@ function StudentTile({ slot, b, onPick }: { slot: StudentSlotDoc & { id: string 
   );
 }
 
-function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: BoardSlot; onPick: () => void }) {
+function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: SlotView; onPick: () => void }) {
   const blocked = blockedText(b, 'faculty');
   const w = b.waitingNumbers.length;
   return (
@@ -280,7 +299,7 @@ function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: BoardSlot; 
   );
 }
 
-function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: SlotWithId; b: BoardSlot; onClose: () => void }) {
+function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: SlotWithId; b: SlotView; onClose: () => void }) {
   const { c, event } = ctx;
   const [callName, setCallName] = useState(() => [...readCallName()].slice(0, DEFAULTS.callNameMaxLength).join(''));
   const [grade, setGrade] = useState<Grade | null>(null);

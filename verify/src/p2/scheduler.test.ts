@@ -1,5 +1,6 @@
 // P2 定期処理（設計書 3.4）。完了条件（設計書 6章）のうち「スキップ期限」をここで確かめる。
 import { beforeEach, describe, expect, it } from 'vitest';
+import { Timestamp } from 'firebase-admin/firestore';
 import {
   DEFAULTS,
   paths,
@@ -247,7 +248,7 @@ describe('閉場＋1時間の削除', () => {
     const stats = await read<StatsDoc>(paths.stats('e1', '2027-03-20'));
     expect(stats).toMatchObject({ issued: 2, completed: 1, expired: 1, avgConsultSeconds: 480, gradeTheme: { 高校3年: { 入試: 2 } } });
 
-    for (const c of ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets']) {
+    for (const c of ['tickets', 'queues', 'slots', 'board', 'visitors', 'staff', 'rateLimits', 'auditLog', 'secrets', 'counters']) {
       expect((await db.collection(`events/e1/${c}`).get()).size, c).toBe(0);
     }
 
@@ -304,7 +305,7 @@ describe('常駐設定の自動切替とDB読み取り回数の記録', () => {
     };
     const getTodayFirestoreReads = async () => {
       readsCalls++;
-      return { today: reads, date: '2027-03-20' };
+      return { today: reads, since: new Date('2027-03-19T07:00:00Z') };
     };
     return {
       hotCalls,
@@ -376,7 +377,7 @@ describe('常駐設定の自動切替とDB読み取り回数の記録', () => {
     await tick(ops.depsAt(t0));
     expect(ops.hotCalls).toHaveLength(1);
     expect(ops.readsCalls).toBe(1);
-    expect((await read<RuntimeStatusDoc>(paths.runtimeStatus)).firestoreReads).toMatchObject({ today: 12345, date: '2027-03-20' });
+    expect((await read<RuntimeStatusDoc>(paths.runtimeStatus)).firestoreReads).toMatchObject({ today: 12345, since: Timestamp.fromDate(new Date('2027-03-19T07:00:00Z')) });
 
     // 4分後: どちらもスキップ
     await tick(ops.depsAt(t0 + READS_REFRESH_MS - 60_000));

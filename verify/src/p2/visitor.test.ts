@@ -10,6 +10,7 @@ import {
   type EventDoc,
   type IssueTicketRequest,
   type QueueDoc,
+  type TicketCounterDoc,
   type TicketDoc,
   type VisitorDoc,
 } from '@nt/shared';
@@ -88,37 +89,28 @@ describe('V-01 入場コード照合', () => {
     await expectReason(visitor.enterEvent(deps, anonymous('v-x'), { code: ENTRY_CODE }), 'noEvent');
   });
 
-  it('端末ごと 5回/10分: 5回失敗すると正しいコードでも止まり、10分後に戻る', async () => {
+  it('端末ごと 5回/10分: 5回失敗すると rateLimited。それでも正しいコードなら入れる', async () => {
     await seedEvent();
     const uid = `v-limit-${Date.now()}`;
     await auth.createUser({ uid });
     for (let i = 0; i < 5; i++) {
       await expectReason(visitor.enterEvent(deps, anonymous(uid, `198.51.100.${i}`), { code: '0000000' }), 'wrongCode');
     }
-    const err = await expectReason(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: ENTRY_CODE }), 'rateLimited');
+    const err = await expectReason(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: '0000000' }), 'rateLimited');
     expect((err.details as { retryAfterSeconds: number }).retryAfterSeconds).toBe(600);
-
-    const later = makeDeps(new Date(NOW.getTime() + 600_000 + 1000));
-    await expect(visitor.enterEvent(later, anonymous(uid), { code: ENTRY_CODE })).resolves.toMatchObject({ eid: 'e1' });
+    await expect(visitor.enterEvent(deps, anonymous(uid, '198.51.100.99'), { code: ENTRY_CODE })).resolves.toMatchObject({ eid: 'e1' });
   });
 
-  it('IP ごと 50回/10分: 別の端末でも同じ IP なら止まる。成功は数えない', async () => {
+  it('IP ごと 50回/10分: 同じ IP の別の端末も rateLimited。それでも正しいコードなら入れる', async () => {
     await seedEvent();
     const ip = '192.0.2.10';
-    // 成功は何回でも数えない（会場 Wi-Fi で大勢が同じ IP になるため）
-    for (let i = 0; i < 3; i++) {
-      const uid = `v-ok-${i}-${Date.now()}`;
-      await auth.createUser({ uid });
-      await visitor.enterEvent(deps, anonymous(uid, ip), { code: ENTRY_CODE });
-    }
     for (let i = 0; i < 50; i++) {
       await expectReason(visitor.enterEvent(deps, anonymous(`v-ip-${i}`, ip), { code: '0000000' }), 'wrongCode');
     }
-    await expectReason(visitor.enterEvent(deps, anonymous('v-ip-new', ip), { code: ENTRY_CODE }), 'rateLimited');
-    // 別の IP は通る
-    const uid = `v-other-ip-${Date.now()}`;
+    await expectReason(visitor.enterEvent(deps, anonymous('v-ip-new', ip), { code: '0000000' }), 'rateLimited');
+    const uid = `v-same-ip-${Date.now()}`;
     await auth.createUser({ uid });
-    await expect(visitor.enterEvent(deps, anonymous(uid, '192.0.2.11'), { code: ENTRY_CODE })).resolves.toBeTruthy();
+    await expect(visitor.enterEvent(deps, anonymous(uid, ip), { code: ENTRY_CODE })).resolves.toMatchObject({ eid: 'e1' });
   });
 
   it('試行の記録に uid・IP をそのまま残さない', async () => {
@@ -148,7 +140,7 @@ describe('V-03 発券', () => {
     expect(ticket).toMatchObject({ state: 'waiting', slotId: 's1', kind: 'student', visitorUid: 'v1', number: 101, memo: '指定校推薦について' });
     expect(ticket.expireAt.toMillis()).toBe(new Date('2027-03-20T09:00:00Z').getTime());
     expect((await read<QueueDoc>(paths.queue('e1', 's1'))).waiting).toEqual([{ ticketId: res.ticketId, number: 101 }]);
-    expect((await read<EventDoc>(paths.event('e1'))).nextTicketNumber).toBe(102);
+    expect((await read<TicketCounterDoc>(paths.ticketCounter('e1'))).next).toBe(102);
     expect((await read<VisitorDoc>(paths.visitor('e1', 'v1'))).activeTicketId).toBe(res.ticketId);
     const board = await read<BoardDoc>(paths.board('e1'));
     expect(board.slots['s1']).toMatchObject({ status: 'accepting', waitingNumbers: [101], activeBooths: 1 });
@@ -169,7 +161,7 @@ describe('V-03 発券', () => {
 
     const queue = await read<QueueDoc>(paths.queue('e1', 's1'));
     expect(queue.waiting.map((e) => e.number)).toEqual([101, 102, 103, 104, 105]);
-    expect((await read<EventDoc>(paths.event('e1'))).nextTicketNumber).toBe(106);
+    expect((await read<TicketCounterDoc>(paths.ticketCounter('e1'))).next).toBe(106);
     const board = await read<BoardDoc>(paths.board('e1'));
     expect(board.slots['s1']).toMatchObject({ status: 'paused', pauseReason: 'limit', waitingNumbers: [101, 102, 103, 104, 105] });
     expect((await db.collection(paths.tickets('e1')).get()).size).toBe(5);

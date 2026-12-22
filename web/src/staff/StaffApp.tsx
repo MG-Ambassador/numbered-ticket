@@ -4,7 +4,6 @@ import { signInAnonymously, signOut } from 'firebase/auth';
 import { collection, orderBy, query } from 'firebase/firestore';
 import {
   FUNCTION_NAMES,
-  formatDuration,
   digitsOnly,
   formatStaffCode,
   paths,
@@ -21,7 +20,7 @@ import {
 import { clients } from '../firebase';
 import { call, errorMessage, toApiError } from '../lib/api';
 import { loadShirokaneFont } from '../lib/fonts';
-import { useAuthState, useDoc, useNow, useQuery } from '../lib/hooks';
+import { useAuthState, useDoc, useQuery } from '../lib/hooks';
 import { Header, Loading, Notice } from '../ui';
 import { Queue } from './Queue';
 
@@ -59,7 +58,7 @@ export function StaffApp() {
         <Header eyebrow="スタッフ · STAFF" />
         <div className="card pad">
           <h1 className="t2">閉場しました</h1>
-          <p className="p">おつかれさまでした。残っていた整理券と問診メモは削除しました。</p>
+          <p className="p">おつかれさまでした。相談中の方がいるときは、そのまま最後までご相談ください（整理券は完了にしました）。お待ちだった方の整理券は無効にし、問診メモは削除しました。</p>
         </div>
         <button className="quiet" onClick={() => void signOut(c.auth)}>
           この端末のログインを終える
@@ -76,7 +75,7 @@ export function StaffApp() {
   return <Queue ctx={ctx} />;
 }
 
-/** 生存確認（staff.lastSeenAt）。画面が見えている間だけ1分ごと */
+/** 生存確認（staff.lastSeenAt）。画面が見えている間だけ1分ごと。画面に戻ったときはすぐ送る */
 function useHeartbeat(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
@@ -84,7 +83,11 @@ function useHeartbeat(enabled: boolean) {
       if (document.visibilityState === 'visible') void call(c.functions, FUNCTION_NAMES.heartbeat).catch(() => {});
     };
     const id = setInterval(beat, 60_000);
-    return () => clearInterval(id);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', beat);
+    };
   }, [enabled]);
 }
 
@@ -94,9 +97,6 @@ function Login() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [lockUntil, setLockUntil] = useState(0);
-  const now = useNow();
-  const locked = lockUntil > now;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -112,8 +112,13 @@ function Login() {
       await user.getIdToken(true);
     } catch (err) {
       const a = toApiError(err);
-      if (a.reason === 'rateLimited' && a.details?.retryAfterSeconds) setLockUntil(Date.now() + a.details.retryAfterSeconds * 1000);
-      else setError(a.reason === 'wrongCode' ? 'スタッフコードが違います。' : a.message);
+      setError(
+        a.reason === 'rateLimited'
+          ? 'スタッフコードが違います。まちがいが続いています。管理者にコードを確かめてください（正しいコードならログインできます）。'
+          : a.reason === 'wrongCode'
+            ? 'スタッフコードが違います。'
+            : a.message,
+      );
       setBusy(false);
     }
   }
@@ -137,21 +142,14 @@ function Login() {
             maxLength={9}
             value={formatStaffCode(code)}
             onChange={(e) => setCode(digitsOnly(e.target.value).slice(0, 8))}
-            disabled={locked}
           />
         </div>
-        {locked ? (
-          <Notice kind="warn" icon="clock">
-            しばらく時間をおいてから、もう一度お試しください（あと {formatDuration(lockUntil - now)}）。
+        {error && (
+          <Notice kind="danger" icon="alert">
+            {error}
           </Notice>
-        ) : (
-          error && (
-            <Notice kind="danger" icon="alert">
-              {error}
-            </Notice>
-          )
         )}
-        <button className="btn" type="submit" disabled={busy || locked}>
+        <button className="btn" type="submit" disabled={busy}>
           {busy ? '確認しています' : 'ログインする'}
         </button>
       </form>

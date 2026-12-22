@@ -75,7 +75,10 @@ export interface EventDoc {
   skipReturnMinutes: number;
   /** 相談テーマの選択肢 */
   themes: string[];
-  /** 次に発券する番号（採番。関数のトランザクションで +1） */
+  /**
+   * 最初に発券する番号。次の番号は counters/tickets（TicketCounterDoc）に持つ。
+   * イベントは全端末が購読しているので、ここを発券のたびに書き換えると全員に配信され、ほかの枠の操作とも競合する
+   */
   nextTicketNumber: number;
   /** 会場全体の受付の一時停止（A-05）。列ごとの停止とは別に持つ */
   paused: boolean;
@@ -89,6 +92,15 @@ export interface EventDoc {
    */
   closedAt?: TimestampLike;
   updatedAt: TimestampLike;
+}
+
+// ---------------------------------------------------------------------------
+// events/{eventId}/counters/tickets
+// ---------------------------------------------------------------------------
+
+/** 採番。読める人: なし（関数のみ）。無ければ EventDoc.nextTicketNumber から始める */
+export interface TicketCounterDoc {
+  next: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +433,7 @@ export interface StatsDoc {
 /**
  * 定期処理が書き込む運用状態（system/runtimeStatus）。読める人: 管理者のみ。
  * - hotInstances: issueTicket・callNext の常駐台数（0 / 1）の同期結果
- * - firestoreReads: 当日（JST 0:00〜）の Firestore 読み取り合計（Cloud Monitoring）
+ * - firestoreReads: 今の無料枠の1日（太平洋時間の0時〜）の Firestore 読み取り合計（Cloud Monitoring）
  */
 export interface RuntimeStatusDoc {
   hotInstances: {
@@ -431,8 +443,8 @@ export interface RuntimeStatusDoc {
   } | null;
   firestoreReads: {
     today: number;
-    /** YYYY-MM-DD（JST） */
-    date: string;
+    /** 数え始めの時刻（無料枠が戻る、太平洋時間の0時）。無い（この項目を足す前の値）なら不明 */
+    since?: TimestampLike;
     updatedAt: TimestampLike;
   } | null;
 }

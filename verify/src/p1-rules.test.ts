@@ -459,7 +459,7 @@ describe('Firestore', () => {
       await env.withSecurityRulesDisabled(async (c) => {
         await setDoc(doc(c.firestore(), 'system/runtimeStatus'), {
           hotInstances: { desired: 0, applied: 0, checkedAt: new Date() },
-          firestoreReads: { today: 100, date: '2027-03-20', updatedAt: new Date() },
+          firestoreReads: { today: 100, since: new Date(), updatedAt: new Date() },
         });
       });
       await assertSucceeds(read('admin', 'system/runtimeStatus'));

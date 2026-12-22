@@ -78,6 +78,37 @@ export function useNow(intervalMs = 1000): number {
   return now;
 }
 
+/** 画面を開いている間、自動で消えないようにする（スタッフの端末用）。使えない端末では何もしない */
+export function useKeepAwake(): void {
+  useEffect(() => {
+    let lock: WakeLockSentinel | null = null;
+    let alive = true;
+    let asking = false;
+    const acquire = async () => {
+      if (asking || document.visibilityState !== 'visible' || !('wakeLock' in navigator) || (lock && !lock.released)) return;
+      asking = true;
+      try {
+        const l = await navigator.wakeLock.request('screen');
+        if (alive) lock = l;
+        else void l.release();
+      } catch {
+        /* 省電力モードなど。次に触ったときにもう一度試す */
+      } finally {
+        asking = false;
+      }
+    };
+    void acquire();
+    document.addEventListener('visibilitychange', acquire);
+    document.addEventListener('pointerdown', acquire);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', acquire);
+      document.removeEventListener('pointerdown', acquire);
+      void lock?.release();
+    };
+  }, []);
+}
+
 // ---- 画面の切り替え（パスだけの小さなルーター） ------------------------------
 
 const listeners = new Set<() => void>();

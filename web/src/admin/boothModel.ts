@@ -102,16 +102,5 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
   return out;
 }
 
-/** 待ち時間の目安（分）。学生は列の長さ × 目安、教員は担当ブースの数で割る */
-export function estimateWaitMinutes(b: BoothView): number {
-  const n = b.waiting.length;
-  if (n === 0) return 0;
-  if (b.kind === 'faculty') {
-    const active = (b.queue?.booths.length ?? 0) + (b.slot.kind === 'faculty' ? (b.slot.adminBooths?.length ?? 0) : 0);
-    return Math.ceil(n / Math.max(1, active)) * b.consultMin;
-  }
-  return n * b.consultMin;
-}
-
 /** 「No.012」の形 */
 export const ticketNo = (n: number): string => `No.${String(n).padStart(3, '0')}`;

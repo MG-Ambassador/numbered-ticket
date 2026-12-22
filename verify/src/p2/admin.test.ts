@@ -17,7 +17,7 @@ import {
   type TicketDoc,
   type ViewCodesResponse,
 } from '@nt/shared';
-import { admin } from '../../../functions/src/core/admin.js';
+import { admin, issueSpikeThreshold } from '../../../functions/src/core/admin.js';
 import { generateCode, isGuessableCode } from '../../../functions/src/core/codes.js';
 import { containsContact, csvToSlots, parseCsv } from '../../../functions/src/core/slotInput.js';
 import * as staff from '../../../functions/src/core/staff.js';
@@ -577,6 +577,14 @@ describe('A-06 ダッシュボード・A-07 統計', () => {
     // 10分たてば数えない
     const later = await call<{ issuedLast10m: number }>({ op: 'dashboard', eid: 'e1' }, makeDeps(new Date(NOW.getTime() + 11 * 60_000)));
     expect(later.issuedLast10m).toBe(0);
+  });
+
+  it('発券の急増は、ブースの数と相談時間に合わせて判定する。開場直後は列が埋まる分を足す', () => {
+    const slots = (n: number, min: number) => Array.from({ length: n }, () => ({ activeBooths: 1, avgConsultSeconds: min * 60, queueLimit: 5 }));
+    const later = 60 * 60_000;
+    expect(issueSpikeThreshold(slots(3, 10), 0, later)).toBe(30); // 小さい会場
+    expect(issueSpikeThreshold(slots(14, 5), 0, later)).toBe(56); // 10分で28組 × 2
+    expect(issueSpikeThreshold(slots(14, 5), 0, 19 * 60_000)).toBe(56 + 70);
   });
 
   it('統計: 学年×テーマ、平均の待ち・相談時間、時間帯別の発券数（JST）', () => {

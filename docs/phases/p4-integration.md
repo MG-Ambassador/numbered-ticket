@@ -52,6 +52,8 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
 
 来場間隔を 0.15秒（実時間で30秒に1組）にして流すと、相談が追いつかず列が上限に達し、44組が発券できなかった（`full`）。上限で止まる動きそのものは正しい。
 
+2026-12-22 に、相談開始では board を書かず、採番もイベントから分けたので、全員に届く書き込みは1組あたり約3回（150組×3回×75人 ≒ 3.4万件）に減った。上の実測はその前の値。
+
 **Emulator での注意**: 発券・呼出・開始・完了はどれも、採番（`events/{eid}`）と `board/public` を読んでから書くトランザクション。2件が同時に走ると、本番は片方を中断して再試行するが、Emulator はロックの待ち合いになり、60秒の時間切れまで止まる。最初に同時に流したときは発券が70秒かかり、150組中1組しか完了しなかった（P2 の「20人同時で 8〜13秒」も同じ原因）。そこで Emulator では関数の呼び出しを1件ずつ順に流し、流れが正しいことだけを確かめる。同時に走ったときの速さ（再試行でどれだけ遅くなるか）は本番で測る。
 
 ほかの Emulator（別の作業ツリーの `npm run emulators`）が動いているとポートがぶつかって起動できない。そのときは止めるか、ポートを変えた設定ファイルで `firebase emulators:exec --config <ファイル>` を使い、`LOAD_FUNCTIONS_PORT` で Functions のポートを渡す。
@@ -69,7 +71,7 @@ npm run test:load          # Emulator（Firestore・Auth・Functions）で 150 �
   - 切り替えは `gcloud run services update --min` と同じく、Cloud Run v1 API（`serving.knative.dev/v1`）で GET → PUT し、サービスの注釈 `run.googleapis.com/minScale` だけを変える。リビジョンは作られない。
   - v2 API の PATCH（`template.scaling` でも `scaling` でも）は、Cloud Functions が固定したリビジョン名とぶつかり 409 になる。2026-12-16 までの開催日は、このため一度も常駐していなかった（同日に `heartbeat` で確認）。
   - 15分ごとに実際の値を確かめ直すので、開催中のデプロイで注釈が消えても自動で付け直される。
-- 5分ごとに Cloud Monitoring（`firestore.googleapis.com/document/read_count`）から本日（JST）の Firestore 読み取り合計を取得し、管理画面の上部に常駐状態とあわせて表示する。
+- 5分ごとに Cloud Monitoring（`firestore.googleapis.com/document/read_count`）から、無料枠が戻る太平洋時間の0時（日本時間の冬17時・夏16時）以降の Firestore 読み取り合計を取得し、管理画面の上部に常駐状態とあわせて表示する。
 - 実行サービスアカウント（`${PROJECT_NUMBER}-compute@developer.gserviceaccount.com`）には `scripts/setup-wif.sh` で最小権限（`HOT_SERVICES` の6サービスへの `roles/run.developer`、自身への `roles/iam.serviceAccountUser`、プロジェクトの `roles/monitoring.viewer`）を付与しておく。
 
 **準備・リハーサルの間も常駐させたいとき**: 専用のスイッチは作らない（2026-12-16 決定）。管理画面で、開場が30分以内に来るテスト用のイベントを作ると、1〜2分で上の自動切替が働く。終わったら、管理画面でそのイベントを閉場する。次の1分ごとの処理で `0` へ戻る（閉場の1時間後に、イベントの中身は自動で消える）。常駐中は6サービス×1台ぶんの待機料金がかかる。

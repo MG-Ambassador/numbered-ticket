@@ -55,19 +55,22 @@ function findServing(queue: QueueDoc, ticketId: string, actor: string | null): S
   return entry;
 }
 
+/** 新しい方の対応を始められないか（学生枠は列に1組、教員枠は相談員1人・本部のブース1つに1組まで） */
+function isBusy(c: QueueTarget, actor: string | null): boolean {
+  return c.slot.kind === 'student'
+    ? c.queue.serving.length > 0
+    : actor === null
+      ? c.queue.serving.some((s) => s.booth === c.booth)
+      : c.queue.serving.some((s) => s.staffUid === actor);
+}
+
 /**
  * 列の先頭を呼ぶ。同時に対応できるのは、相談員は自分が1組まで、管理者が呼ぶときは学生枠なら列に1組・教員枠ならそのブースに1組まで。
  * 学生枠は1ブース1組なので、誰が呼んだ整理券であっても対応中がいれば busy。
  */
 export async function callNextOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string | null, now: Date): Promise<{ ticketId: string; number: number }> {
   if (c.event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
-  const busy =
-    c.slot.kind === 'student'
-      ? c.queue.serving.length > 0
-      : actor === null
-        ? c.queue.serving.some((s) => s.booth === c.booth)
-        : c.queue.serving.some((s) => s.staffUid === actor);
-  if (busy) fail('failed-precondition', 'busy');
+  if (isBusy(c, actor)) fail('failed-precondition', 'busy');
   const head = c.queue.waiting[0];
   if (!head) fail('failed-precondition', 'queueEmpty');
 
@@ -95,7 +98,8 @@ export async function startConsultOp(tx: Transaction, db: Firestore, c: QueueTar
     updatedAt: ts,
   };
   tx.update(ticketRef, { state: 'in_progress', startedAt: ts, staffUid: actor });
-  saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
+  // 呼出中→相談中では board の中身が変わらない。書くと更新時刻だけが変わり、購読中の全員に配信されるので書かない
+  tx.set(db.doc(paths.queue(c.eid, c.slotId)), queue);
 }
 
 /** 完了。問診メモをすぐ消し、相談時間を目安時間の材料にする */
@@ -161,6 +165,34 @@ export async function returnTicketOp(tx: Transaction, db: Firestore, c: QueueTar
     updatedAt: ts,
   };
   tx.update(ticketRef, { state: 'waiting', returnDeadline: null });
+  saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
+}
+
+/**
+ * 保留から戻られた方の相談を、その場で始める（復帰→呼出→開始を1回で行う）。
+ * 先に呼ぶ番号の方が待っていれば notNext で断り、何も変えない
+ */
+export async function returnAndStartOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string, ticketId: string, now: Date): Promise<void> {
+  if (c.event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
+  if (isBusy(c, actor)) fail('failed-precondition', 'busy');
+  const held = c.queue.skipped.find((s) => s.ticketId === ticketId);
+  if (!held) fail('failed-precondition', 'invalidState');
+  if (now.getTime() > held.returnDeadline.toMillis()) fail('failed-precondition', 'returnExpired');
+  const head = c.queue.waiting[0];
+  if (head && head.number < held.number) fail('failed-precondition', 'notNext');
+  const ticketRef = db.doc(paths.ticket(c.eid, ticketId));
+  const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
+  if (ticket.state !== 'skipped') fail('failed-precondition', 'invalidState');
+
+  const ts = Timestamp.fromDate(now);
+  const entry: ServingEntry = { ticketId, number: held.number, state: 'in_progress', booth: c.booth, staffUid: actor, since: ts };
+  const queue: QueueDoc = {
+    ...c.queue,
+    skipped: c.queue.skipped.filter((s) => s.ticketId !== ticketId),
+    serving: [...c.queue.serving, entry],
+    updatedAt: ts,
+  };
+  tx.update(ticketRef, { state: 'in_progress', booth: c.booth, staffUid: actor, calledAt: ts, startedAt: ts, returnDeadline: null });
   saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
 }
 

@@ -42,7 +42,7 @@ export function SystemStatusCard({ session }: { session: AdminSession }) {
       </div>
       <div className="line">
         <span style={{ display: 'grid', gap: 2 }}>
-          <span>DB 読み取り（本日）</span>
+          <span>DB 読み取り{reads?.since ? `（${formatClock(reads.since.toMillis())} から）` : ''}</span>
           {reads && (
             <span className="lm soft num">
               / {FIRESTORE_FREE_READS_PER_DAY.toLocaleString()}回（{pct}%・{formatClock(reads.updatedAt.toMillis())} 更新）
@@ -69,7 +69,7 @@ export function SystemStatusCard({ session }: { session: AdminSession }) {
         )}
       </div>
       <p className="lm soft" style={{ margin: 0 }}>
-        開場30分前に自動で常駐オン・閉場後にオフ／DB読み取りは当日（JST）の目安（数分遅延）
+        開場30分前に自動で常駐オン・閉場後にオフ／DB読み取りは無料枠が戻る時刻（日本時間の冬17時・夏16時）からの目安（数分遅延）
       </p>
     </section>
   );
