@@ -1,5 +1,5 @@
 // A-03 コードの表示・再発行。表示も再発行も auditLog に残る
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { entryUrl, eventHasFaculty, eventHasStudents, formatCode, isReceptionEvent, staffLoginUrl, type ViewCodesResponse } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Notice } from '../ui';
@@ -14,12 +14,25 @@ export function Codes({ session, event }: { session: AdminSession; event: AdminE
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const { confirm, element } = useConfirm();
+  const eidRef = useRef(event.id);
+  eidRef.current = event.id;
+
+  // イベントが切り替わったら、前のイベントのコード・QR を残さない
+  useEffect(() => {
+    setCodes(null);
+    setError(null);
+    setCopied(null);
+  }, [event.id]);
 
   async function act(fn: () => Promise<ViewCodesResponse>) {
+    const reqEid = event.id;
     setError(null);
     try {
-      setCodes(await fn());
+      const res = await fn();
+      if (eidRef.current !== reqEid) return;
+      setCodes(res);
     } catch (e) {
+      if (eidRef.current !== reqEid) return;
       setError(errorMessage(e));
     }
   }

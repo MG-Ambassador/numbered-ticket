@@ -430,7 +430,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                   <>
                     <Chips label="事前の準備の項目" items={prepChips.map((c) => ({ id: c.id, label: c.label }))} value={prepSub ?? ''} onChange={(id) => go('prep', id)} />
                     {(prepSub === 'students' || prepSub === 'faculty') && live && <SlotsAdmin session={session} event={current} show={prepSub} addTick={addTick} />}
-                    {prepSub === 'codes' && live && <Codes session={session} event={current} />}
+                    {prepSub === 'codes' && live && <Codes key={current.id} session={session} event={current} />}
                   </>
                 )}
                 {pageId === 'settings' && sub === 'event' && (
