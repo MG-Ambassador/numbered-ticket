@@ -194,7 +194,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
     );
   };
 
-  // 事前の準備の項目は、そのイベントにある種類だけ（学生の枠はブース型、教員相談の紹介は単一型。種類なしの既存イベントは両方）
+  // 事前の準備の項目は、そのイベントにある種類だけ（学生の枠はブース型、職員相談の紹介は単一型。種類なしの既存イベントは両方）
   const prepChips =
     page?.id === 'prep'
       ? visibleSubs(page, session.can).filter((c) => (c.id === 'students' ? eventHasStudents(current) : c.id === 'faculty' ? eventHasFaculty(current) : true))
@@ -363,7 +363,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
                     <AIcon name="pen" />
                     <span className="col">
                       <span className="ll">事前の準備</span>
-                      <span className="lm soft">学生の枠・教員相談の紹介・コード</span>
+                      <span className="lm soft">学生の枠・職員相談の紹介・コード</span>
                     </span>
                     <AIcon name="chev" />
                   </a>
@@ -374,7 +374,7 @@ export function Console({ session, onSignOut }: { session: AdminSession; onSignO
             {isAccounts ? (
               <OperatorManager session={session} onSignOut={onSignOut} />
             ) : creating && session.can('event.manage') ? (
-              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「事前の準備」の「学生の枠」で登録します。単一型は入場コード・教員のスタッフコードと教員相談の枠ができます。">
+              <Card title={createFolder ? `新しいイベント（フォルダ「${createFolder}」）` : '新しいイベント'} aside="種類を選んで作ります。ブース型は入場コードだけで、学生枠は「事前の準備」の「学生の枠」で登録します。単一型は入場コード・職員のスタッフコードと職員相談の枠ができます。">
                 <EventForm session={session} event={null} onSaved={(id) => {
                     if (!id) return;
                     // フォルダに入れるのは表示のためだけなので、失敗しても作成は済んでいる（一覧から入れ直せる）

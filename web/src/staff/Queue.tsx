@@ -1,5 +1,5 @@
 // スタッフの列の操作（S-03〜S-09）。
-// 学生スタッフはスマートフォン、教員スタッフはブースの PC で使う。どちらも「いまやることは大きなボタン1つ」で、
+// 学生スタッフはスマートフォン、職員スタッフはブースの PC で使う。どちらも「いまやることは大きなボタン1つ」で、
 // 段階ごとに画面の色が変わる（呼ぶ＝紙、迎える＝菜の花の黄、相談中＝墨に反転）。幅が広い画面では右に列とメモを出す。
 import { useEffect, useRef, useState } from 'react';
 import { collection, query, where } from 'firebase/firestore';
@@ -34,7 +34,7 @@ import './staff.css';
 const UNDO_MS = 5000;
 /** S-04: 呼出3分超で口頭呼出を促す。相談は目安の1.5倍（consultWarnMinutes）で区切りを促す */
 const CALL_WARN_MS = 3 * 60_000;
-/** 教員相談の列は長いので、先頭から何組まで出すか */
+/** 職員相談の列は長いので、先頭から何組まで出すか */
 const FACULTY_ROWS = 10;
 
 type Ticket = TicketDoc & { id: string };
@@ -152,7 +152,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
   const current: ServingEntry | undefined =
     q.serving.find((e) => e.staffUid === uid) ?? q.serving.find((e) => e.staffUid === null && (!isFaculty || e.booth === myBooth));
   const curTicket = current ? byId.get(current.ticketId) : undefined;
-  // 保留中の方。教員相談は、自分のブースに呼んだ方だけ（来場者はそのブースへ戻ってくる）
+  // 保留中の方。職員相談は、自分のブースに呼んだ方だけ（来場者はそのブースへ戻ってくる）
   const holds = q.skipped.filter((e) => !isFaculty || byId.get(e.ticketId)?.booth === myBooth).sort((a, b) => a.number - b.number);
   const range = isFaculty ? DEFAULTS.facultyQueueLimit : DEFAULTS.studentQueueLimit;
   const open = event.state === 'open';
@@ -171,7 +171,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
   // 担当が止めていなくても、待ち時間の目安が閉場までの残り時間を超えると新しい受付は止まる
   const lastCall = open && !pauseText && !!bs && isPastLastCall(bs, event.closesAt.toMillis(), now);
   const statusLine = `${!open ? '開場前' : pauseText ?? (lastCall ? '最終受付を過ぎたため受付終了' : '受付中')} · 上限 ${s.queueLimit}組`;
-  const title = s.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}` : `教員相談 · ブース ${myBooth ?? ''}`;
+  const title = s.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}` : `職員相談 · ブース ${myBooth ?? ''}`;
   const whereTo = s.kind === 'student' ? (s.location ? `ブース ${s.location}` : 'ブース') : `ブース ${myBooth ?? ''}`;
   const nameOf = (t: Ticket | undefined) => (t ? `${t.callName}さん` : '');
   const themesOf = (t: Ticket | undefined) => (t && t.themes.length ? t.themes.join('・') : 'テーマの回答なし');
@@ -253,7 +253,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
           </div>
         );
       })}
-      {q.waiting.length > waitingRows.length && <p className="small p">ほか {q.waiting.length - waitingRows.length}組（全学の教員相談の列）</p>}
+      {q.waiting.length > waitingRows.length && <p className="small p">ほか {q.waiting.length - waitingRows.length}組（全学の職員相談の列）</p>}
     </div>
   );
 
@@ -440,7 +440,7 @@ export function Queue({ ctx }: { ctx: StaffContext }) {
       {sheet === 'settings' && (
         <Modal label="列の設定" onClose={() => setSheet(null)}>
           <div className="between">
-            <h2 className="stf-sheet-t">列の設定{isFaculty ? '（全学の教員相談）' : ''}</h2>
+            <h2 className="stf-sheet-t">列の設定{isFaculty ? '（全学の職員相談）' : ''}</h2>
             <button className="stf-icon" aria-label="閉じる" onClick={() => setSheet(null)}>
               <Icon name="x" size={22} />
             </button>
@@ -547,7 +547,7 @@ interface BoothView {
   mine: boolean;
 }
 
-/** 教員相談のブースの様子（教員スタッフのブースと、本部の PC が受け持つブース） */
+/** 職員相談のブースの様子（職員スタッフのブースと、本部の PC が受け持つブース） */
 function boothsOf(q: QueueDoc, s: SlotDoc, myBooth: string | null): BoothView[] {
   const ids = new Set<string>();
   q.booths.forEach((b) => b.booth && ids.add(b.booth));

@@ -64,7 +64,7 @@ describe('入場コード: 受付中のイベントが複数あるとき', () =>
   it('あとから開くイベントのコードでも入れ、そのイベントの入場記録・クレームになる', async () => {
     await twoEvents();
     const uid = await user('v2');
-    await expect(visitor.enterEvent(deps, anonymous(uid), { code: E2_ENTRY })).resolves.toEqual({ eid: 'e2', activeTicketId: null });
+    await expect(visitor.enterEvent(deps, anonymous(uid), { code: E2_ENTRY })).resolves.toEqual({ eid: 'e2', kind: 'single', activeTicketId: null });
     expect((await auth.getUser(uid)).customClaims).toEqual({ eid: 'e2', role: 'visitor' });
     expect(await read<VisitorDoc>(paths.visitor('e2', uid))).toMatchObject({ activeTicketId: null });
     expect((await db.doc(paths.visitor('e1', uid)).get()).exists).toBe(false);

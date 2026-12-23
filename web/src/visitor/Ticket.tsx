@@ -4,6 +4,7 @@ import {
   CANCELABLE_TICKET_STATES,
   FACULTY_SLOT_ID,
   FUNCTION_NAMES,
+  RECEPTION_BOOTH,
   aheadOf,
   estimateWaitMinutes,
   formatDuration,
@@ -17,6 +18,7 @@ import { call, errorMessage } from '../lib/api';
 import { navigate, useDoc, useNow } from '../lib/hooks';
 import { clockJst } from '../lib/jst';
 import { Chip, Header, Icon, Loading, Logo, Notice, Switch } from '../ui';
+import { OtherTicketBand } from './OtherTicketBand';
 import type { VisitorContext } from './VisitorApp';
 
 const BASE_TITLE = document.title;
@@ -29,11 +31,18 @@ const SOUND_HELP = {
 
 const hhmm = clockJst;
 
-/** 案内先（例: 学生相談 A-3 / 教員相談 ブース F-2） */
+/** 受付に来てもらう列（職員相談・単一型）か。ブース番号はない */
+const isReception = (t: TicketDoc) => t.slotId === FACULTY_SLOT_ID && t.booth === RECEPTION_BOOTH;
+
+/** 案内先（例: 学生相談 A-3 / 職員相談の受付） */
 function boothText(t: TicketDoc): string {
-  if (t.slotId === FACULTY_SLOT_ID) return t.booth ? `教員相談 ブース ${t.booth}` : '教員相談のブース';
+  if (isReception(t)) return '職員相談の受付';
+  if (t.slotId === FACULTY_SLOT_ID) return t.booth ? `職員相談 ブース ${t.booth}` : '職員相談のブース';
   return t.booth ? `学生相談 ${t.booth}` : '学生相談のブース';
 }
+
+/** 「〜へ」。ブース番号の後ろだけ空ける */
+const towards = (t: TicketDoc) => `${boothText(t)}${isReception(t) ? '' : ' '}へ`;
 
 export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; ticketId: string; onDone: () => void }) {
   const { c, eid, event } = ctx;
@@ -59,6 +68,30 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
         </Notice>
         <button className="btn" onClick={onDone}>
           相談をえらぶ
+        </button>
+      </main>
+    );
+  }
+
+  if (t.state === 'completed' && isReception(t)) {
+    // 受付方式は、受付で「相談開始」を押した時点で完了になる（相談はこのあと始まる）
+    return (
+      <main className="page door">
+        <Logo variant="ring" height={64} className="door-ring" />
+        <div className="seal" aria-label="受付済みの印">
+          受付済
+        </div>
+        <h1 className="display">
+          受付が
+          <br />
+          済みました
+        </h1>
+        <p className="p small">このあと職員がご案内します。この整理券のお役目はここまでです。</p>
+        <span className="dfo">DO FOR OTHERS</span>
+        <div className="grow" />
+        <OtherTicketBand zone={ctx.zone} />
+        <button className="btn2" onClick={onDone}>
+          相談の案内に戻る
         </button>
       </main>
     );
@@ -117,7 +150,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
   const ahead = b ? aheadOf(b, t.number) : null;
   const est = b && ahead !== null ? estimateWaitMinutes(b, ahead) : null;
   const s = slot.status === 'ok' ? slot.data : null;
-  const dest = t.slotId === FACULTY_SLOT_ID ? '教員相談' : s?.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}（${s.profile.department}）` : '学生相談';
+  const dest = t.slotId === FACULTY_SLOT_ID ? '職員相談' : s?.kind === 'student' ? `学生相談${s.location ? ` ${s.location}` : ''} · ${s.profile.nickname}（${s.profile.department}）` : '学生相談';
   const left = t.returnDeadline ? t.returnDeadline.toMillis() - now : 0;
   /** 保留の残りが3分以下 */
   const urgent = left <= 180_000;
@@ -126,6 +159,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
   return (
     <main className="page">
       <Header eyebrow="整理券 · YOUR TICKET" num={t.number} />
+      <OtherTicketBand zone={ctx.zone} />
       <div className={`card hero${t.state === 'skipped' ? ' on-hold' : ''}`}>
         {t.state === 'skipped' && (
           <div className={`hold-band${urgent ? ' urgent' : ''}`} role="timer" aria-label="保留の残り時間">
@@ -169,7 +203,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
             {t.state === 'in_progress' && <Chip kind="progress">ご相談中</Chip>}
             {t.state === 'skipped' && (
               <Chip kind="skipped" icon="clock">
-                {boothText(t)} へお越しください
+                {towards(t)}お越しください
               </Chip>
             )}
           </div>
@@ -216,7 +250,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
           {t.state === 'calling' && (
             <>
               <p className="p span2">
-                <b style={{ fontWeight: 500 }}>{boothText(t)}</b> へお越しください。
+                <b style={{ fontWeight: 500 }}>{towards(t)}</b>お越しください。
               </p>
               <button className="btn2 span2" onClick={alerts.reopen}>
                 <Icon name="bell" size={16} />
@@ -230,7 +264,7 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
               お呼びしましたが、お姿が見えなかったため保留にしています。
               {left > 0 ? (
                 <>
-                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b>（保留から{event.skipReturnMinutes}分）のうちに {boothText(t)} へお越しいただければ、スタッフが列に戻してご案内します（番号の順にお呼びします）。
+                  あと <b className="num" style={{ fontWeight: 500 }}>{formatDuration(left)}</b>（保留から{event.skipReturnMinutes}分）のうちに {towards(t)}お越しいただければ、スタッフが列に戻してご案内します（番号の順にお呼びします）。
                 </>
               ) : (
                 'お越しいただける時間を過ぎました。まもなくこの整理券は使えなくなります。'
@@ -303,9 +337,9 @@ export function TicketView({ ctx, ticketId, onDone }: { ctx: VisitorContext; tic
       </div>
 
       <div className="grow" />
-      <button className="btn2" onClick={() => navigate('/slots')}>
+      <button className="btn2" onClick={() => navigate(`${ctx.zone.base}/slots`)}>
         <Icon name="users" size={16} />
-        ほかの相談員の様子を見る
+        {t.slotId === FACULTY_SLOT_ID ? '相談の案内を見る' : 'ほかの相談員の様子を見る'}
       </button>
       {cancelable && (
         <button className="quiet" onClick={() => setConfirmCancel(true)}>
@@ -356,7 +390,7 @@ function CallBanner({ t, nickname, skipReturnMinutes, onAck }: { t: TicketDoc; n
       </div>
       <div className="call-win">
         <span className="eyebrow" style={{ color: 'var(--p-ink)' }}>
-          {faculty ? '教員相談 · BOOTH' : '学生相談 · BOOTH'}
+          {isReception(t) ? '職員相談 · RECEPTION' : faculty ? '職員相談 · BOOTH' : '学生相談 · BOOTH'}
         </span>
         <b>{t.booth ?? '—'}</b>
         {nickname && (
@@ -366,7 +400,7 @@ function CallBanner({ t, nickname, skipReturnMinutes, onAck }: { t: TicketDoc; n
         )}
       </div>
       <p className="p" id="call-desc">
-        {boothText(t)} へお越しください。
+        {towards(t)}お越しください。
       </p>
       <div className="grow" />
       <button ref={btn} className="btn-on-ink" onClick={onAck}>
@@ -403,7 +437,7 @@ function HoldBanner({ t, left, onAck }: { t: TicketDoc; left: number; onAck: () 
         <b className="num">{formatDuration(left)}</b>
       </div>
       <p className="p" id="hold-desc">
-        お呼びしましたが、お姿が見えませんでした。あと <b className="num">{formatDuration(left)}</b> のうちに {boothText(t)} へお越しください。
+        お呼びしましたが、お姿が見えませんでした。あと <b className="num">{formatDuration(left)}</b> のうちに {towards(t)}お越しください。
       </p>
       <div className="grow" />
       <button ref={btn} className="btn-on-ink" onClick={onAck}>

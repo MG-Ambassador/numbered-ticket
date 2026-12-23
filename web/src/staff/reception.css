@@ -1,0 +1,33 @@
+/* 職員個別相談の受付（Reception.tsx）。色と部品は staff.css（.stf）を使う */
+.stf.rc { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--p-paper); padding-bottom: 88px; }
+.rc-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; }
+.rc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rc-head h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
+.rc-state { margin-left: auto; padding: 4px 12px; border-radius: 999px; background: var(--p-warning-wash); color: var(--p-warning); font-size: 13px; font-weight: 700; }
+.rc-state.ok { background: var(--p-success-wash); color: var(--p-success); }
+.rc-soft { margin: 0; font-size: 14px; line-height: 20px; color: var(--p-ink-soft); }
+.rc-next { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px 24px; padding: 20px 24px; border: 1px solid var(--p-rule); border-radius: 20px; background: var(--p-raised); }
+.rc-no { font-size: 44px; line-height: 52px; font-weight: 500; white-space: nowrap; }
+.rc-none { font-size: 20px; line-height: 32px; }
+.rc-call { display: grid; gap: 8px; flex: 1 1 260px; max-width: 360px; }
+.rc-call .stf-go { width: 100%; min-width: 0; min-height: 72px; padding: 0 24px; font-size: 19px; }
+.rc-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; padding: 16px 24px; border-radius: 20px; background: var(--p-light); }
+.rc-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.rc-who b { font-size: 30px; line-height: 38px; font-weight: 500; white-space: nowrap; }
+.rc-sub { font-size: 13px; line-height: 20px; color: #4a4637; overflow-wrap: anywhere; }
+.rc-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.rc-btn { min-height: 52px; padding: 0 20px; border: 1px solid #4a4637; border-radius: 999px; background: transparent; color: var(--p-ink); font-size: 15px; font-weight: 700; cursor: pointer; }
+.rc-btn.main { padding: 0 28px; border-color: var(--p-ink); background: var(--p-ink); color: var(--p-raised); }
+.rc-set { margin-top: 8px; }
+.rc-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; padding: 20px 16px; background: var(--p-raised); border-top: 1px solid var(--p-rule); }
+.rc-side .stf-qno { width: 68px; white-space: nowrap; }
+.rc-snack { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 10; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 8px 0 20px; border-radius: 16px; background: var(--p-ink); color: var(--p-raised); font-size: 14px; }
+.rc-snack button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border: 0; background: transparent; color: var(--p-light); font-size: 14px; font-weight: 700; cursor: pointer; }
+@media (min-width: 800px) {
+  .stf.rc { grid-template-columns: minmax(0, 1fr) 340px; padding-bottom: 0; }
+  .rc-main { padding: 24px 24px 96px; }
+  .rc-side { padding: 24px 20px; border-top: 0; border-left: 1px solid var(--p-rule); }
+  .rc-snack { right: auto; min-width: 360px; left: 24px; }
+}
+.rc-side section { display: flex; flex-direction: column; gap: 4px; }
+.rc-side .stf-count { line-height: 32px; }

@@ -25,6 +25,7 @@ import {
 import { call, toApiError } from '../lib/api';
 import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Avatar, Header, Icon, Loading, Notice, StatusChip } from '../ui';
+import { OtherTicketBand } from './OtherTicketBand';
 import type { VisitorContext } from './VisitorApp';
 
 type SlotWithId = SlotDoc & { id: string };
@@ -62,7 +63,7 @@ function estText(m: number): string {
 
 /** 受け付けられない理由の文言（V-03「停止中・満員なら理由を表示」） */
 function blockedText(b: SlotView, who: 'student' | 'faculty'): string | null {
-  if (b.status === 'preparing') return who === 'student' ? 'まもなく受付を始めます。' : '教員がブースにつくまでお待ちください。';
+  if (b.status === 'preparing') return who === 'student' ? 'まもなく受付を始めます。' : 'まもなく受付を始めます。準備ができるまでお待ちください。';
   if (b.status !== 'paused') return null;
   if (b.lastCall)
     return who === 'student'
@@ -72,7 +73,7 @@ function blockedText(b: SlotView, who: 'student' | 'faculty'): string | null {
   if (b.pauseReason === 'limit')
     return who === 'student'
       ? 'ただいまこの相談員の列がいっぱいです。ほかの相談員をご覧いただくか、少し時間をおいてお試しください。'
-      : 'ただいま教員相談の列がいっぱいです。少し時間をおいてお試しください。';
+      : 'ただいま職員相談の列がいっぱいです。少し時間をおいてお試しください。';
   return who === 'student'
     ? 'ただいまこの相談員は受付を一時停止しています。ほかの相談員をご覧ください。'
     : 'ただいま新しい整理券の受付を一時停止しています。再開まで少しお待ちください。';
@@ -145,6 +146,7 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
           <Icon name="chev" />
         </button>
       )}
+      <OtherTicketBand zone={ctx.zone} />
       {msg && (
         <Notice kind="info" icon="alert" onClose={() => setMsg(null)}>
           {msg}
@@ -164,7 +166,7 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
             学生相談<span>{acceptingStudents}名が受付中</span>
           </button>
           <button role="tab" aria-selected={tab === 'faculty'} onClick={() => setTab('faculty')}>
-            教員相談<span>待ち {fb?.waitingNumbers.length ?? 0}組</span>
+            職員相談<span>待ち {fb?.waitingNumbers.length ?? 0}組</span>
           </button>
         </div>
       )}
@@ -197,7 +199,7 @@ export function Slots({ ctx }: { ctx: VisitorContext }) {
       ) : faculty && fb ? (
         <FacultyCard slot={faculty} b={fb} onPick={() => pick(FACULTY_SLOT_ID)} />
       ) : (
-        <p className="small p">教員相談はありません。</p>
+        <p className="small p">職員相談はありません。</p>
       )}
 
       {sheet && b.slots[sheet] && (
@@ -259,7 +261,7 @@ function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: SlotView; o
   return (
     <div className="card pad">
       <div className="between">
-        <span className="eyebrow">教員相談 · FACULTY</span>
+        <span className="eyebrow">職員相談 · FACULTY</span>
         <StatusChip slot={b} />
       </div>
       <h2 className="t2">{slot.profile.title}</h2>
@@ -284,7 +286,7 @@ function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: SlotView; o
         </span>
         <span>
           <Icon name="pin" size={16} />
-          ブース {b.activeBooths}席
+          {b.reception ? `職員 ${b.activeBooths}人` : `ブース ${b.activeBooths}席`}
         </span>
       </div>
       {blocked && (
@@ -293,7 +295,7 @@ function FacultyCard({ slot, b, onPick }: { slot: FacultySlotDoc; b: SlotView; o
         </Notice>
       )}
       <button className="btn" onClick={onPick} disabled={!!blocked}>
-        教員相談の整理券を受け取る
+        職員相談の整理券を受け取る
       </button>
     </div>
   );
@@ -342,9 +344,9 @@ function IssueSheet({ ctx, slot, b, onClose }: { ctx: VisitorContext; slot: Slot
         {slot.kind === 'faculty' ? (
           <div className="between">
             <div className="col" style={{ gap: 2 }}>
-              <span className="eyebrow">教員相談 · FACULTY</span>
+              <span className="eyebrow">職員相談 · FACULTY</span>
               <span className="hl" id="sheet-title">
-                教員相談の整理券
+                職員相談の整理券
               </span>
             </div>
             <button className="icon-btn" onClick={onClose} aria-label="閉じる">

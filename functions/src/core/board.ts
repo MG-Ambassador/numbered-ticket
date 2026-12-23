@@ -1,20 +1,26 @@
 // board/public の計算（V-02・V-04）。queues を書き換えるトランザクションの中で、その枠の分だけ書き直す。
 import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
-import { paths, type BoardSlot, type EventDoc, type QueueDoc, type SlotDoc } from '@nt/shared';
+import { RECEPTION_BOOTH, isReceptionEvent, paths, staffCountOf, type BoardSlot, type EventDoc, type QueueDoc, type SlotDoc } from '@nt/shared';
 import { adminBoothsOf } from './common.js';
+
+/** 受付方式の列を本部の PC が受け持っているか */
+export const isPcReception = (slot: SlotDoc): boolean => adminBoothsOf(slot).includes(RECEPTION_BOOTH);
 
 /**
  * 稼働ブースの数。学生枠は adminManaged（管理者が PC から運用）なら占有者がいなくても 1。
  * 既存のドキュメントに adminManaged が無い場合は false 扱い。
  * 教員枠は教員スタッフのブース＋本部の PC で運用するブース（adminBooths。番号は重ならないよう関数側で防ぐ）
  */
-export function activeBoothCount(slot: SlotDoc, queue: QueueDoc): number {
+export function activeBoothCount(event: EventDoc, slot: SlotDoc, queue: QueueDoc): number {
   if (slot.kind === 'student' && slot.adminManaged === true) return 1;
+  // 受付方式: 受付の端末か本部の PC が受け持っていれば、職員の人数だけ同時に案内できる
+  if (slot.kind === 'faculty' && isReceptionEvent(event)) return queue.booths.length > 0 || isPcReception(slot) ? staffCountOf(event) : 0;
   return queue.booths.length + adminBoothsOf(slot).length;
 }
 
 export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc): BoardSlot {
-  const activeBooths = activeBoothCount(slot, queue);
+  const activeBooths = activeBoothCount(event, slot, queue);
+  const reception = slot.kind === 'faculty' && isReceptionEvent(event);
   const waitingCount = queue.waiting.length;
   const full = waitingCount >= slot.queueLimit;
 
@@ -31,7 +37,7 @@ export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc
   } else if (full) {
     status = 'paused';
     pauseReason = 'limit';
-  } else if (waitingCount === 0 && queue.serving.length < activeBooths) {
+  } else if (!reception && waitingCount === 0 && queue.serving.length < activeBooths) {
     status = 'available';
   } else {
     status = 'accepting';
@@ -55,6 +61,7 @@ export function computeBoardSlot(event: EventDoc, slot: SlotDoc, queue: QueueDoc
     avgConsultSeconds,
     activeBooths,
     queueLimit: slot.queueLimit,
+    ...(reception ? { reception: true } : {}),
   };
 }
 

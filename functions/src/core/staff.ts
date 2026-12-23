@@ -5,6 +5,8 @@ import {
   DEFAULTS,
   FACULTY_SLOT_ID,
   RATE_LIMITS,
+  RECEPTION_BOOTH,
+  isReceptionEvent,
   paths,
   type AuditLogDoc,
   type CallNextResponse,
@@ -15,6 +17,7 @@ import {
   type SetBoothRequest,
   type SetQueueLimitRequest,
   type SetSlotPausedRequest,
+  type SetStaffCountRequest,
   type SlotDoc,
   type StaffDoc,
   type StaffLoginRequest,
@@ -23,7 +26,7 @@ import {
   type StudentSlotDoc,
   type TicketRequest,
 } from '@nt/shared';
-import { writeBoardSlot } from './board.js';
+import { isPcReception, writeBoardSlot } from './board.js';
 import { BOOTH, SLOT_ID, adminBoothsOf, expireAtFor, getOrFail, normalizeCode, ticketIdOf, runTx } from './common.js';
 import { requireAnonymous, type Caller, type Deps } from './context.js';
 import { fail } from './errors.js';
@@ -72,6 +75,7 @@ function matchStaffCode(codes: SecretCodesDoc | null, code: string | null): { ro
  * S-01 ログイン。役割と担当はコードで決まる。
  * - 学生枠のコード: その枠だけを担当できる。枠が空いていれば、そのまま占有する（別の端末が担当中なら待つ）
  * - 教員のコード: 教員相談の列。ブースはこのあと設定する
+ * - 単一型のコード（受付用）: 空いていれば、そのまま受付の端末になる（1台だけ。別の端末が受付中なら待つ）
  */
 export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLoginRequest): Promise<StaffLoginResponse> {
   const me = requireAnonymous(caller);
@@ -108,6 +112,13 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
       fail('failed-precondition', 'alreadyAssigned');
     }
 
+    // 別のイベントの担当を持ったまま切り替えると、前のイベントの枠や受付が占有されたまま残る（QR だと起きやすい）
+    if (me.eid && me.eid !== eid && all.some((e) => e.eid === me.eid)) {
+      const other = await tx.get(db.doc(paths.staff(me.eid, me.uid)));
+      const held = other.exists ? (other.data() as StaffDoc) : null;
+      if (held?.slotId || held?.booth) fail('failed-precondition', 'alreadyAssigned');
+    }
+
     // 学生: 枠が空いていればそのまま担当する
     let claim: Loaded | null = null;
     if (allowedSlotId && prev?.slotId !== allowedSlotId) {
@@ -115,11 +126,19 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
       if (l.slot.kind === 'student' && !l.slot.occupant && (l.event.state === 'scheduled' || l.event.state === 'open')) claim = l;
     }
 
+    // 単一型: 受付の端末がなければ、そのまま受付になる
+    let reception: Loaded | null = null;
+    if (role === 'faculty' && isReceptionEvent(event) && !prev?.booth) {
+      const l = await loadSlot(tx, db, eid, FACULTY_SLOT_ID);
+      if (receptionFree(l, me.uid) && (l.event.state === 'scheduled' || l.event.state === 'open')) reception = l;
+    }
+
     const ts = Timestamp.fromDate(now);
     const slotId = claim ? allowedSlotId : prev?.role === role ? (prev.slotId ?? null) : null;
-    const booth = prev?.role === role ? (prev.booth ?? null) : null;
+    const booth = reception ? RECEPTION_BOOTH : prev?.role === role ? (prev.booth ?? null) : null;
     if (prev) tx.update(staffRef, { role, allowedSlotId, slotId, booth, loggedInAt: ts, lastSeenAt: ts });
-    else tx.create(staffRef, { role, allowedSlotId, slotId, booth: null, loggedInAt: ts, lastSeenAt: ts, expireAt: expireAtFor(event) } satisfies StaffDoc);
+    else tx.create(staffRef, { role, allowedSlotId, slotId, booth, loggedInAt: ts, lastSeenAt: ts, expireAt: expireAtFor(event) } satisfies StaffDoc);
+    if (reception) saveQueue(tx, db, eid, FACULTY_SLOT_ID, reception, withBooth(reception.queue, me.uid, RECEPTION_BOOTH, ts), now);
     if (claim && allowedSlotId) occupy(tx, db, eid, allowedSlotId, claim, me.uid, now);
     return { ok: true as const, eid, role, slotId, booth };
   });
@@ -137,6 +156,16 @@ export async function staffLogin(deps: Deps, caller: Caller | null, req: StaffLo
 // ---------------------------------------------------------------------------
 // S-02 担当設定・S-09 担当を外れる
 // ---------------------------------------------------------------------------
+
+/** 受付の端末になれるか（受付は1台だけ。本部の PC で運用しているあいだもなれない） */
+const receptionFree = (l: Loaded, uid: string): boolean => l.queue.booths.every((b) => b.staffUid === uid) && !isPcReception(l.slot);
+
+/** 教員相談の列に、この端末のブースを足す（すでにあれば入れ替える） */
+const withBooth = (queue: QueueDoc, uid: string, booth: string, ts: Timestamp): QueueDoc => ({
+  ...queue,
+  booths: [...queue.booths.filter((b) => b.staffUid !== uid), { staffUid: uid, booth }],
+  updatedAt: ts,
+});
 
 /** 枠を占有し、列の案内先ブースをそろえる（読み取りはすべて済ませてから呼ぶ） */
 function occupy(tx: Transaction, db: Firestore, eid: string, slotId: string, l: Loaded, uid: string, now: Date): void {
@@ -172,12 +201,11 @@ export async function claimSlot(deps: Deps, caller: Caller | null, req: ClaimSlo
   });
 }
 
-/** 教員: ブース番号を設定する。教員相談の列を受け持つブースが1つ増える */
+/** 教員: ブース番号を設定する。教員相談の列を受け持つブースが1つ増える。単一型はブースがないので、番号によらず受付の端末になる */
 export async function setBooth(deps: Deps, caller: Caller | null, req: SetBoothRequest): Promise<void> {
   const me = requireStaff(caller);
   if (me.role !== 'faculty') fail('permission-denied', 'forbidden');
-  const booth = typeof req?.booth === 'string' ? req.booth.trim() : '';
-  if (!BOOTH.test(booth)) fail('invalid-argument', 'invalidInput');
+  const input = typeof req?.booth === 'string' ? req.booth.trim() : '';
   const { db } = deps;
   const now = deps.now();
   const staffRef = db.doc(paths.staff(me.eid, me.uid));
@@ -186,6 +214,10 @@ export async function setBooth(deps: Deps, caller: Caller | null, req: SetBoothR
     const staff = await getOrFail<StaffDoc>(tx, staffRef);
     const l = await loadSlot(tx, db, me.eid, FACULTY_SLOT_ID);
     requireStaffEvent(l.event);
+    const reception = isReceptionEvent(l.event);
+    const booth = reception ? RECEPTION_BOOTH : input;
+    if (!reception && !BOOTH.test(booth)) fail('invalid-argument', 'invalidInput');
+    if (reception && !receptionFree(l, me.uid)) fail('failed-precondition', 'slotTaken');
     if (l.queue.booths.some((b) => b.booth === booth && b.staffUid !== me.uid)) fail('failed-precondition', 'boothTaken');
     // 本部の PC で運用しているブース番号は使えない
     if (adminBoothsOf(l.slot).includes(booth)) fail('failed-precondition', 'boothTaken');
@@ -193,13 +225,8 @@ export async function setBooth(deps: Deps, caller: Caller | null, req: SetBoothR
     if (staff.booth === booth) return;
 
     const ts = Timestamp.fromDate(now);
-    const queue: QueueDoc = {
-      ...l.queue,
-      booths: [...l.queue.booths.filter((b) => b.staffUid !== me.uid), { staffUid: me.uid, booth }],
-      updatedAt: ts,
-    };
     tx.update(staffRef, { booth, lastSeenAt: ts });
-    saveQueue(tx, db, me.eid, FACULTY_SLOT_ID, l, queue, now);
+    saveQueue(tx, db, me.eid, FACULTY_SLOT_ID, l, withBooth(l.queue, me.uid, booth, ts), now);
   });
 }
 
@@ -269,6 +296,8 @@ async function loadAssignment(tx: Transaction, db: Firestore, me: StaffCaller, r
   if (requireBooth && !staff.booth) fail('failed-precondition', 'notAssigned');
   const l = await loadSlot(tx, db, me.eid, FACULTY_SLOT_ID);
   requireStaffEvent(l.event);
+  // 受付は1台だけ。担当を外された端末や、待っている2台目からは操作させない
+  if (isReceptionEvent(l.event) && !l.queue.booths.some((b) => b.staffUid === me.uid)) fail('failed-precondition', 'notAssigned');
   return { ...l, slotId: FACULTY_SLOT_ID, booth: staff.booth, staffRef };
 }
 
@@ -394,5 +423,38 @@ export async function setQueueLimit(deps: Deps, caller: Caller | null, req: SetQ
     tx.update(db.doc(paths.slot(me.eid, a.slotId)), { queueLimit, updatedAt: ts });
     tx.create(db.collection(paths.auditLog(me.eid)).doc(), log);
     writeBoardSlot(tx, db, me.eid, a.slotId, a.event, slot, a.queue, now);
+  });
+}
+
+export function validStaffCount(value: unknown): value is number {
+  const r = DEFAULTS.staffCount;
+  return typeof value === 'number' && Number.isInteger(value) && value >= r.min && value <= r.max;
+}
+
+/** 単一型: 職員の人数を受付の端末から変える。減らしても、呼出中の方はそのまま */
+export async function setStaffCount(deps: Deps, caller: Caller | null, req: SetStaffCountRequest): Promise<void> {
+  const me = requireStaff(caller);
+  const { db } = deps;
+  const now = deps.now();
+
+  await runTx(db, async (tx) => {
+    const a = await loadAssignment(tx, db, me, false);
+    const staffCount = req?.staffCount;
+    if (!isReceptionEvent(a.event) || !validStaffCount(staffCount)) fail('invalid-argument', 'invalidInput');
+    if (a.event.staffCount === staffCount) return;
+
+    const ts = Timestamp.fromDate(now);
+    const event = { ...a.event, staffCount, updatedAt: ts };
+    const log: AuditLogDoc = {
+      at: ts,
+      action: 'event.update',
+      actor: { uid: me.uid, role: me.role },
+      target: me.eid,
+      detail: { fields: 'staffCount', from: a.event.staffCount ?? null, to: staffCount },
+      expireAt: expireAtFor(a.event),
+    };
+    tx.update(db.doc(paths.event(me.eid)), { staffCount, updatedAt: ts });
+    tx.create(db.collection(paths.auditLog(me.eid)).doc(), log);
+    writeBoardSlot(tx, db, me.eid, a.slotId, event, a.slot, a.queue, now);
   });
 }

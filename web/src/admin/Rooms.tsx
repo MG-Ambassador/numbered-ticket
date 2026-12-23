@@ -41,7 +41,7 @@ function byUrgency(a: AdminEvent, b: AdminEvent) {
 
 const folderOf = (e: AdminEvent) => (e.folder ?? '').trim();
 const dateOf = (e: AdminEvent) => formatJst(e.opensAt.toMillis()).slice(0, 10).replace(/-/g, '/');
-const kindLabel = (e: AdminEvent) => (e.kind === 'booth' ? 'ブース型' : e.kind === 'single' ? '単一型' : 'ブース＋教員');
+const kindLabel = (e: AdminEvent) => (e.kind === 'booth' ? 'ブース型' : e.kind === 'single' ? '単一型' : 'ブース＋職員');
 const kindIcon = (e: AdminEvent): AIconName => (e.kind === 'single' ? 'chat' : 'grid');
 /** 状態の印（admin-ui.css の sk-status の色）。受付停止中の開場は注意の色 */
 const statusTone = (e: AdminEvent) => (e.state === 'open' ? (e.paused ? 'hold' : 'live') : e.state === 'scheduled' ? 'soon' : '');

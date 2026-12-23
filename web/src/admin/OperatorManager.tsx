@@ -118,7 +118,7 @@ export function OperatorManager({ session, onSignOut }: { session: AdminSession;
     <Card title="運営アカウント" aside={list ? `${list.length}件` : undefined} bodyless>
       <div className="stack-y" style={{ padding: 24 }}>
       <p className="small p">
-        運営ID＋パスワードでログインするアカウントです。ロールは3段階で、数字が大きいほど強い権限です。学生スタッフ・教員スタッフはスタッフコードで入る別の画面を使い、管理画面には入りません。
+        運営ID＋パスワードでログインするアカウントです。ロールは3段階で、数字が大きいほど強い権限です。学生スタッフ・職員スタッフはスタッフコードで入る別の画面を使い、管理画面には入りません。
       </p>
       <div className="roles">
         {ROLE_CARDS.map((r) => (

@@ -21,6 +21,7 @@ export const FUNCTION_NAMES = {
   returnTicket: 'returnTicket',
   setSlotPaused: 'setSlotPaused',
   setQueueLimit: 'setQueueLimit',
+  setStaffCount: 'setStaffCount',
   /** 管理者の操作はすべてこの1つの関数で受ける（op で振り分け）。起動待ちを1台にまとめるため */
   admin: 'adminApi',
   /** 管理者のログイン（運営ID＋パスワード → Firebase のカスタムトークン） */
@@ -34,6 +35,8 @@ export interface EnterEventRequest {
 }
 export interface EnterEventResponse {
   eid: string;
+  /** イベントの種類。画面はこれで来場者の URL（VISITOR_PATHS）を決める。種類なしの既存イベントは null */
+  kind: EventKind | null;
   /** 有効な整理券があればその ID（再入場時に整理券画面へ戻すため） */
   activeTicketId: string | null;
 }
@@ -98,6 +101,10 @@ export interface SetSlotPausedRequest {
 export interface SetQueueLimitRequest {
   queueLimit: number;
 }
+/** 単一型: 職員の人数（1〜20）。受付の端末から当日も変えられる */
+export interface SetStaffCountRequest {
+  staffCount: number;
+}
 
 // ---------------------------------------------------------------------------
 // 管理者（A-01〜A-07）。運営ID＋パスワードでログインした運営アカウントだけが呼べる。権限はロールごと（roles.ts）
@@ -114,6 +121,8 @@ export interface EventSettings {
   consultMinutes: number;
   skipReturnMinutes: number;
   themes: string[];
+  /** 単一型だけ: 職員の人数（1〜20）。省略すると既定の人数。ブース型に送ると invalidInput */
+  staffCount?: number;
 }
 
 /** 学生枠の登録内容（A-04）。CSV の1行と同じ */
@@ -177,7 +186,7 @@ export type AdminRequest =
   | { op: 'updateSlotSettings'; eid: string; slotId: string; paused?: boolean; queueLimit?: number; consultMinutes?: number | null; adminManaged?: boolean; adminBooths?: string[] }
   /**
    * 管理者が PC から列を操作する（queue.operate）。call 以外は ticketId 必須。
-   * 教員枠は booth（adminBooths のどれか）も必須（復帰だけは列全体の操作なので不要）
+   * 教員枠は booth（adminBooths のどれか）も必須（復帰だけは列全体の操作なので不要）。単一型は受付が1つなので booth は不要
    */
   | { op: 'queueAction'; eid: string; slotId: string; action: QueueAction; ticketId?: string; booth?: string }
   | { op: 'forceRelease'; eid: string; slotId: string; staffUid: string }
@@ -273,9 +282,19 @@ export interface DashboardResponse {
 }
 export type PreviewStatsResponse = Omit<StatsDoc, 'createdAt'>;
 
-/** ポスター用の QR の URL（A-03）。読み込んだ画面は #code= をすぐ URL から消す（V-01） */
-export function entryUrl(origin: string, entryCode: string): string {
-  return `${origin.replace(/\/$/, '')}/#code=${entryCode}`;
+/**
+ * 来場者の画面の URL。相談の種類ごとに分け、入場の記録（ログイン）も画面側で別々に持つ。
+ * 同じ URL だと、同じ端末で別の相談の QR を読んでも前回の相談の画面が開いてしまうため
+ */
+export const VISITOR_PATHS: Readonly<Record<EventKind, string>> = { booth: '/student', single: '/office' };
+
+/** ポスター用の QR の URL（A-03）。読み込んだ画面は #code= をすぐ URL から消す（V-01）。種類なしの既存イベントは / のまま */
+export function entryUrl(origin: string, entryCode: string, kind?: EventKind | null): string {
+  return `${origin.replace(/\/$/, '')}${kind ? VISITOR_PATHS[kind] : '/'}#code=${entryCode}`;
+}
+/** スタッフログインの QR の URL（A-03）。読み込んだ画面は #code= をすぐ URL から消し、そのままログインする（S-01）。code なしは手入力用 */
+export function staffLoginUrl(origin: string, code?: string): string {
+  return `${origin.replace(/\/$/, '')}/staff${code ? `#code=${code}` : ''}`;
 }
 
 export const ERROR_REASONS = {
@@ -341,9 +360,9 @@ export const ERROR_REASONS = {
   /** 運営ID の変更先がすでに使われている */
   loginIdTaken: 'この運営IDはすでに使われています',
   /** 単一型（教員相談）のイベントに学生ブースは登録できない */
-  noStudentSlots: 'このイベントは教員相談（単一型）のため学生ブースは登録できません',
+  noStudentSlots: 'このイベントは職員相談（単一型）のため学生ブースは登録できません',
   /** ブース型（学生相談）のイベントに教員相談の編集・コード再発行はできない */
-  noFacultySlot: 'このイベントは学生個別相談（ブース型）のため教員相談はありません',
+  noFacultySlot: 'このイベントは学生個別相談（ブース型）のため職員相談はありません',
   /** 自分自身の停止・再発行・ロール変更はできない */
   selfOperation: '自分自身には行えない操作です',
   /** 仮パスワードのまま。パスワードを変えるまでほかの操作はできない */

@@ -37,7 +37,7 @@ const at = (t: { toMillis(): number } | null | undefined) => (t ? formatClock(t.
 const span = (from: { toMillis(): number } | null | undefined, to: { toMillis(): number } | null | undefined) =>
   from && to ? `${Math.max(0, Math.round((to.toMillis() - from.toMillis()) / 60_000))}分` : '—';
 
-/** どのブースの記録か。学生は枠の ID、教員は教員相談のブース番号ごと（ブース未定は末尾が空） */
+/** どのブースの記録か。学生は枠の ID、職員は職員相談のブース番号ごと（ブース未定は末尾が空） */
 const boothKey = (t: Ticket) => (t.slotId === FACULTY_SLOT_ID ? `${FACULTY_SLOT_ID}:${t.booth ?? ''}` : t.slotId);
 
 export function Records({ session, event, view, onView }: { session: AdminSession; event: AdminEvent; view: RecordsView; onView: (v: RecordsView) => void }) {
@@ -64,14 +64,14 @@ export function Records({ session, event, view, onView }: { session: AdminSessio
   };
   const slotList = slots.status === 'ok' ? slots.data : [];
 
-  // ブースの一覧（学生は枠ごと、教員は記録に出てきたブース番号ごと）。件数は対応終了
+  // ブースの一覧（学生は枠ごと、職員は記録に出てきたブース番号ごと）。件数は対応終了
   const boothList: StatBooth[] = [];
   for (const s of slotList) if (s.kind === 'student') boothList.push({ key: s.id, label: `${studentNo(s)} ${studentName(s)}`, done: 0 });
   const facultyKeys = new Set<string>();
   for (const l of Object.values(all)) for (const t of l) if (t.slotId === FACULTY_SLOT_ID) facultyKeys.add(boothKey(t));
   for (const k of [...facultyKeys].sort((a, b) => a.localeCompare(b, 'ja', { numeric: true }))) {
     const no = k.slice(FACULTY_SLOT_ID.length + 1);
-    boothList.push({ key: k, label: no ? `${no} 教員相談` : '教員相談（ブース未定）', done: 0 });
+    boothList.push({ key: k, label: no ? `${no} 職員相談` : '職員相談（ブース未定）', done: 0 });
   }
   for (const t of all.completed) {
     const b = boothList.find((x) => x.key === boothKey(t));

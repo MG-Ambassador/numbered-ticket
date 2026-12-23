@@ -4,8 +4,8 @@
 //   node scripts/seed-emulator.mjs [--state open|scheduled] [--kind booth|single] [--reset]
 //
 // - 入場コード 038-4712、スタッフコード 0384-7125
-// - 既定はブース型（kind: booth）: 学生枠 5 つ（すべて担当なし＝準備中）だけ。教員コードはなし
-// - --kind single で単一型（kind: single）: 教員相談の枠だけ（学生枠なし）
+// - 既定はブース型（kind: booth）: 学生枠 5 つ（すべて担当なし＝準備中）だけ。受付コードはなし
+// - --kind single で単一型（kind: single）: 職員相談の枠だけ（職員4人・受付1台）（学生枠なし）
 // - 開場時刻は今の1時間前、閉場時刻は今の6時間後
 // - --reset で Firestore の中身を全部消してから作る
 // - 運営アカウント admin（システム管理者）・owner（運営責任者）・member（担当者）。パスワードは dev-operator-password（仮パスワードではない）
@@ -29,7 +29,7 @@ const hasFaculty = kind === 'single';
 
 const EID = 'dev';
 const ENTRY_CODE = '0384712';
-/** 教員のスタッフコード（教員共通） */
+/** 受付のスタッフコード（単一型） */
 const FACULTY_CODE = '03847125';
 /** 学生枠ごとのスタッフコード（s1, s2, …の順） */
 const SLOT_CODES = ['51829364', '62930475', '73041586', '84152697', '95263708'];
@@ -63,6 +63,7 @@ const event = {
   opensAt: Timestamp.fromMillis(now - 3600_000),
   closesAt,
   consultMinutes: 10,
+  ...(kind === 'single' ? { staffCount: 4 } : {}),
   skipReturnMinutes: 10,
   themes: THEMES,
   nextTicketNumber: 101,
@@ -111,9 +112,9 @@ batch.set(db.doc(`events/${EID}/slots/faculty`), {
   queueLimit: 40,
   updatedAt: ts,
   profile: {
-    title: '教員による個別相談',
+    title: '職員による個別相談',
     fields: ['カリキュラム', '入試の基準', '卒業後の進路'],
-    description: '相談員は選ばず、全学で一つの列に並びます。手の空いた教員がブースへご案内します。',
+    description: '相談員は選ばず、全学で一つの列に並びます。順番が来たら受付へお越しください。',
   },
   location: null,
   occupant: null,
@@ -136,9 +137,9 @@ for (const [loginId, role, displayName] of [
 }
 
 console.log(`イベント ${EID} を作りました（${state}・${hasStudents ? 'ブース型' : '単一型'}）`);
-console.log('  入場コード   038-4712   → http://localhost:5173/#code=0384712');
+console.log('  入場コード   038-4712   → http://localhost:5173' + (hasStudents ? '/student' : '/office') + '#code=0384712');
 console.log('  スタッフ                 → http://localhost:5173/staff');
-if (hasFaculty) console.log('    教員（共通）     0384-7125');
-else console.log('    （ブース型のため教員コードはありません。単一型は --kind single）');
+if (hasFaculty) console.log('    職員相談の受付   0384-7125   → http://localhost:5173/staff#code=03847125');
+else console.log('    （ブース型のため受付コードはありません。単一型は --kind single）');
 (hasStudents ? STUDENTS : []).forEach((p, i) => console.log(`    学生 A-${i + 1} ${p.nickname.padEnd(4, '　')} ${SLOT_CODES[i].slice(0, 4)}-${SLOT_CODES[i].slice(4)}`));
 console.log('  管理者 運営ID admin（システム管理者）・owner（運営責任者）・member（担当者） / dev-operator-password → http://localhost:5173/admin');

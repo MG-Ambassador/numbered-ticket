@@ -1,7 +1,7 @@
 // ブースの見せ方を1か所にまとめる（今日・ブース・記録で同じ名前・同じ状態にするため）。
-// 学生ブース = 枠1つ。教員ブース = 教員相談の列（全学で1つ）を受け持つブース番号ごと
-// （ログインしている教員スタッフのブースと、本部の PC で運用するブース adminBooths）。
-import { FACULTY_SLOT_ID, type QueueDoc, type QueueEntry, type ServingEntry, type SkippedEntry, type SlotDoc, type StudentSlotDoc, type TicketDoc } from '@nt/shared';
+// 学生ブース = 枠1つ。職員ブース = 職員相談の列（全学で1つ）を受け持つブース番号ごと
+// （ログインしている職員スタッフのブースと、本部の PC で運用するブース adminBooths）。
+import { FACULTY_SLOT_ID, RECEPTION_BOOTH, isReceptionEvent, type EventKind, type QueueDoc, type QueueEntry, type ServingEntry, type SkippedEntry, type SlotDoc, type StudentSlotDoc, type TicketDoc } from '@nt/shared';
 
 export type Student = StudentSlotDoc & { id: string };
 export type Ticket = TicketDoc & { id: string };
@@ -13,28 +13,32 @@ export const studentNo = (s: Pick<StudentSlotDoc, 'location'>): string => s.loca
 export type Operator = 'staff' | 'pc' | 'none';
 /** 誰が操作しているか */
 export const OPERATOR_LABELS: Record<Operator, string> = { staff: 'ブースで操作', pc: '本部が PC で運用', none: '未ログイン' };
+/** 職員相談の受付（単一型）の操作している人 */
+export const operatorLabel = (x: BoothView): string => (x.reception && x.operator === 'staff' ? '受付の端末で操作' : OPERATOR_LABELS[x.operator]);
 export type BoothState = 'calling' | 'talk' | 'idle' | 'none';
 
 export interface BoothView {
-  /** 画面の中での ID。学生は枠の ID、教員は `${FACULTY_SLOT_ID}:${ブース番号}`（ブースが無いときは末尾が空） */
+  /** 画面の中での ID。学生は枠の ID、職員は `${FACULTY_SLOT_ID}:${ブース番号}`（ブースが無いときは末尾が空） */
   key: string;
   kind: 'student' | 'faculty';
   slotId: string;
-  /** 番号（学生は位置、教員は S-1 など） */
+  /** 番号（学生は位置、職員は S-1 など） */
   no: string;
   name: string;
   operator: Operator;
   state: BoothState;
   serving: ServingEntry | null;
+  /** 職員相談の受付（単一型）。ブースはなく、呼出中が何組でもありうる（queue.serving） */
+  reception?: boolean;
   waiting: QueueEntry[];
   held: SkippedEntry[];
   /** 1組あたりの相談時間の目安（分） */
   consultMin: number;
   slot: SlotDoc & { id: string };
   queue: QueueDoc | null;
-  /** 教員ブース: 担当の端末（スタッフの uid）。PC で運用するブースには無い */
+  /** 職員ブース: 担当の端末（スタッフの uid）。PC で運用するブースには無い */
   deviceUid?: string;
-  /** 教員ブース: ブース番号（ブースが無い「未ログイン」の1件は null） */
+  /** 職員ブース: ブース番号（ブースが無い「未ログイン」の1件は null） */
   booth?: string | null;
 }
 
@@ -42,11 +46,11 @@ export const isStudentView = (b: BoothView): b is BoothView & { slot: Student } 
 
 const byBooth = (a: string, b: string) => a.localeCompare(b, 'ja', { numeric: true });
 
-export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<string, QueueDoc>, eventConsultMinutes: number): BoothView[] {
+export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<string, QueueDoc>, event: { kind?: EventKind | undefined; consultMinutes: number }): BoothView[] {
   const out: BoothView[] = [];
   for (const s of slots) {
     const q = queues.get(s.id) ?? null;
-    const consultMin = s.consultMinutes ?? eventConsultMinutes;
+    const consultMin = s.consultMinutes ?? event.consultMinutes;
     if (s.kind === 'student') {
       const operator: Operator = s.adminManaged === true ? 'pc' : (q?.booths.length ?? 0) > 0 || s.occupant ? 'staff' : 'none';
       const serving = q?.serving[0] ?? null;
@@ -68,13 +72,38 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
       });
       continue;
     }
-    // 教員相談: 教員スタッフのブースと PC で運用するブースごと。どちらも無ければ「未ログイン」の1件
+    // 単一型: 受付が1つだけ（受付の端末か、本部の PC）
+    if (isReceptionEvent(event)) {
+      const uid = q?.booths[0]?.staffUid;
+      const operator: Operator = uid ? 'staff' : (s.adminBooths ?? []).includes(RECEPTION_BOOTH) ? 'pc' : 'none';
+      const serving = q?.serving[0] ?? null;
+      out.push({
+        key: `${FACULTY_SLOT_ID}:`,
+        kind: 'faculty',
+        slotId: s.id,
+        no: RECEPTION_BOOTH,
+        name: '職員相談',
+        operator,
+        state: serving ? 'calling' : operator === 'none' ? 'none' : 'idle',
+        serving,
+        reception: true,
+        waiting: q?.waiting ?? [],
+        held: [],
+        consultMin,
+        slot: s,
+        queue: q,
+        ...(uid ? { deviceUid: uid } : {}),
+        booth: null,
+      });
+      continue;
+    }
+    // 職員相談: 職員スタッフのブースと PC で運用するブースごと。どちらも無ければ「未ログイン」の1件
     const booths: { booth: string | null; staffUid?: string }[] = [
       ...(q?.booths ?? []).map((b) => ({ booth: b.booth, staffUid: b.staffUid })),
       ...(s.adminBooths ?? []).map((b) => ({ booth: b })),
     ].sort((a, b) => byBooth(a.booth ?? '', b.booth ?? ''));
     if (booths.length === 0) {
-      out.push({ key: `${FACULTY_SLOT_ID}:`, kind: 'faculty', slotId: s.id, no: '—', name: '教員相談', operator: 'none', state: 'none', serving: null, waiting: q?.waiting ?? [], held: [], consultMin, slot: s, queue: q, booth: null });
+      out.push({ key: `${FACULTY_SLOT_ID}:`, kind: 'faculty', slotId: s.id, no: '—', name: '職員相談', operator: 'none', state: 'none', serving: null, waiting: q?.waiting ?? [], held: [], consultMin, slot: s, queue: q, booth: null });
       continue;
     }
     for (const b of booths) {
@@ -85,7 +114,7 @@ export function buildBooths(slots: (SlotDoc & { id: string })[], queues: Map<str
         kind: 'faculty',
         slotId: s.id,
         no: b.booth ?? '?',
-        name: '教員相談',
+        name: '職員相談',
         operator: pc ? 'pc' : 'staff',
         state: serving ? (serving.state === 'calling' ? 'calling' : 'talk') : 'idle',
         serving,
