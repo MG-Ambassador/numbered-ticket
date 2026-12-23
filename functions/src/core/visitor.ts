@@ -80,9 +80,9 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
     if (!visitorSnap.exists) {
       const doc: VisitorDoc = { enteredAt: Timestamp.fromDate(now), activeTicketId: null, expireAt: expireAtFor(matched.event) };
       tx.create(visitorRef, doc);
-      return { ok: true as const, eid: matched.eid, activeTicketId: null };
+      return { ok: true as const, eid: matched.eid, kind: matched.event.kind ?? null, activeTicketId: null };
     }
-    return { ok: true as const, eid: matched.eid, activeTicketId: (visitorSnap.data() as VisitorDoc).activeTicketId };
+    return { ok: true as const, eid: matched.eid, kind: matched.event.kind ?? null, activeTicketId: (visitorSnap.data() as VisitorDoc).activeTicketId };
   });
 
   if (!result.ok) {
@@ -94,7 +94,7 @@ export async function enterEvent(deps: Deps, caller: Caller | null, req: EnterEv
   if (me.eid !== result.eid || me.role !== 'visitor') {
     await deps.auth.setCustomUserClaims(me.uid, { eid: result.eid, role: 'visitor' });
   }
-  return { eid: result.eid, activeTicketId: result.activeTicketId };
+  return { eid: result.eid, kind: result.kind, activeTicketId: result.activeTicketId };
 }
 
 // ---------------------------------------------------------------------------
@@ -168,7 +168,7 @@ export async function issueTicket(deps: Deps, caller: Caller | null, req: IssueT
 
     if (event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
     if (event.paused) fail('failed-precondition', 'globalPaused');
-    if (activeBoothCount(slot, queue) === 0) fail('failed-precondition', 'preparing');
+    if (activeBoothCount(event, slot, queue) === 0) fail('failed-precondition', 'preparing');
     if (slot.paused) fail('failed-precondition', 'slotPaused');
     if (queue.waiting.length >= slot.queueLimit) fail('failed-precondition', 'full');
     if (isPastLastCall(computeBoardSlot(event, slot, queue), event.closesAt.toMillis(), now.getTime())) fail('failed-precondition', 'lastCall');

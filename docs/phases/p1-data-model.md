@@ -29,7 +29,9 @@
 
 ### 1b. イベントの種類（`events/{eid}.kind`）
 
-作成時に `'booth'`（ブース型・学生個別相談）か `'single'`（単一型・教員個別相談）を決め、あとから変えない。ブース型は学生枠だけで、教員枠（`slots/faculty`・`queues/faculty`）・board の教員項目・教員コードを持たない（`secrets/codes.facultyCode` は `string | null` で、ブース型は `null`）。単一型は教員枠だけ。`kind` が無い既存のイベントは両方を持つものとして扱う（`eventHasStudents` / `eventHasFaculty`）。`events/{eid}` は自イベントの全員が読めるので、来場者・スタッフもルールの変更なしで種類を知れる（board には載せない）。
+作成時に `'booth'`（ブース型・学生個別相談）か `'single'`（単一型・職員個別相談）を決め、あとから変えない。ブース型は学生枠だけで、教員枠（`slots/faculty`・`queues/faculty`）・board の教員項目・教員コードを持たない（`secrets/codes.facultyCode` は `string | null` で、ブース型は `null`）。単一型は教員枠だけ。`kind` が無い既存のイベントは両方を持つものとして扱う（`eventHasStudents` / `eventHasFaculty`）。`events/{eid}` は自イベントの全員が読めるので、来場者・スタッフもルールの変更なしで種類を知れる（board には載せない）。
+
+単一型は職員が端末を持たず、受付の1台で操作する（受付方式。`isReceptionEvent`）。同時に相談できる職員の人数を `events/{eid}.staffCount`（1〜20、既定 4）に持ち、職員ごとのブースは作らない（ブース番号の欄には固定で「受付」が入る）。
 
 ### 2. 読める範囲（設計書 5.1 の解釈）
 

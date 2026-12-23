@@ -6,8 +6,10 @@ import {
   EVENT_KINDS,
   FACULTY_SLOT_ID,
   QUEUE_ACTIONS,
+  RECEPTION_BOOTH,
   eventHasFaculty,
   eventHasStudents,
+  isReceptionEvent,
   paths,
   type AdminRequest,
   type AuditAction,
@@ -46,7 +48,7 @@ import { closeEvent, openEvent, reopenEvent } from './lifecycle.js';
 import * as operators from './operators.js';
 import { callNextOp, completeConsultOp, loadSlot, requireStaffEvent, returnTicketOp, skipTicketOp, startConsultOp, type QueueTarget } from './queueOps.js';
 import { containsContact, csvToSlots, normalizeConsultMinutes, normalizeFacultyProfile, normalizeStudentSlot } from './slotInput.js';
-import { validQueueLimit } from './staff.js';
+import { validQueueLimit, validStaffCount } from './staff.js';
 import { buildStats } from './stats.js';
 
 const EID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -116,8 +118,15 @@ export function validateSettings(s: Omit<EventSettings, 'kind'>) {
   return { title, opensAt, closesAt, consultMinutes, skipReturnMinutes, themes };
 }
 
+/** 職員の人数は単一型だけ。省略なら undefined */
+function staffCountInput(kind: EventKind | undefined, value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (!isReceptionEvent({ kind }) || !validStaffCount(value)) fail('invalid-argument', 'invalidInput');
+  return value;
+}
+
 const DEFAULT_FACULTY_PROFILE: FacultyProfile = {
-  title: '教員による個別相談',
+  title: '職員による個別相談',
   fields: ['カリキュラム', '入試', '卒業後の進路'],
   description: '',
 };
@@ -128,9 +137,10 @@ async function createEvent(deps: Deps, me: Caller, settings: EventSettings): Pro
   const kind = (settings as { kind?: unknown } | null | undefined)?.kind;
   if (!(EVENT_KINDS as readonly unknown[]).includes(kind)) fail('invalid-argument', 'invalidInput');
   const v = validateSettings(settings ?? ({} as EventSettings));
+  const staffCount = staffCountInput(kind as EventKind, settings.staffCount) ?? (isReceptionEvent({ kind: kind as EventKind }) ? DEFAULTS.staffCount.default : undefined);
   const ts = Timestamp.fromDate(now);
   const ref = db.collection('events').doc();
-  const event: EventDoc = { kind: kind as EventKind, ...v, state: 'scheduled', nextTicketNumber: DEFAULTS.firstTicketNumber, paused: false, updatedAt: ts };
+  const event: EventDoc = { kind: kind as EventKind, ...v, ...(staffCount !== undefined ? { staffCount } : {}), state: 'scheduled', nextTicketNumber: DEFAULTS.firstTicketNumber, paused: false, updatedAt: ts };
   // ブース型には教員がいないので、教員コードも教員枠も作らない
   const hasFaculty = eventHasFaculty(event);
   const faculty: FacultySlotDoc = {
@@ -194,7 +204,8 @@ async function updateEvent(deps: Deps, me: Caller, eid: string, patch: Partial<O
       tx.update(ref, { title: validateSettings({ ...current, title: patch.title as string }).title });
       return;
     }
-    const v = validateSettings({ ...current, ...(patch ?? {}) });
+    const staffCount = staffCountInput(event.kind, patch?.staffCount);
+    const v = { ...validateSettings({ ...current, ...(patch ?? {}) }), ...(staffCount !== undefined ? { staffCount } : {}) };
     // 開場中に開場時刻を未来へ変えたら開場前に戻す（入力違いで開場してしまったときの戻し方）。
     // 入場した方・整理券があるときは、締め出すことになるので断る。閉場後（削除前）は状態を変えない（開き直しは reopenEvent）
     let state = event.state;
@@ -515,12 +526,12 @@ async function setGlobalPaused(deps: Deps, me: Caller, eid: string, paused: unkn
   });
 }
 
-/** PC で運用する教員ブースの番号の一覧。前後の空白を除き、形式・重複・件数を確かめる */
+/** PC で運用する教員ブースの番号の一覧。前後の空白を除き、形式・重複・件数を確かめる。単一型は受付（RECEPTION_BOOTH）の1つだけ */
 function adminBoothsInput(v: unknown): string[] | undefined {
   if (v === undefined) return undefined;
   if (!Array.isArray(v) || v.length > MAX_ADMIN_BOOTHS) fail('invalid-argument', 'invalidInput');
   const out = v.map((b) => (typeof b === 'string' ? b.trim() : ''));
-  if (out.some((b) => !BOOTH.test(b)) || new Set(out).size !== out.length) fail('invalid-argument', 'invalidInput');
+  if (out.some((b) => b !== RECEPTION_BOOTH && !BOOTH.test(b)) || new Set(out).size !== out.length) fail('invalid-argument', 'invalidInput');
   return out;
 }
 
@@ -548,6 +559,10 @@ async function updateSlotSettings(deps: Deps, me: Caller, eid: string, slotId: s
     if (adminBooths !== undefined) {
       const added = adminBooths.filter((b) => !prevBooths.includes(b));
       const removed = prevBooths.filter((b) => !adminBooths.includes(b));
+      const reception = isReceptionEvent(event);
+      if (added.some((b) => (b === RECEPTION_BOOTH) !== reception)) fail('invalid-argument', 'invalidInput');
+      // 受付は1台だけ。受付の端末が使っているあいだは PC に回せない（先に担当を外す）
+      if (reception && added.length > 0 && queue.booths.length > 0) fail('failed-precondition', 'slotTaken');
       // 教員スタッフが使っているブース番号は PC に回せない
       if (added.some((b) => queue.booths.some((x) => x.booth === b))) fail('failed-precondition', 'boothTaken');
       // 本部が呼んだ方の対応が残っているブースは外せない（終えるか保留にしてから）
@@ -602,12 +617,15 @@ async function queueAction(deps: Deps, me: Caller, req: Extract<AdminRequest, { 
   const ticketId = action === 'call' ? null : ticketIdOf(req);
   // 教員枠: 復帰以外はブース番号が必須
   const faculty = slotId === FACULTY_SLOT_ID;
-  const booth = typeof req.booth === 'string' ? req.booth.trim() : null;
-  if (faculty && action !== 'return' && (booth === null || !BOOTH.test(booth))) fail('invalid-argument', 'invalidInput');
+  const input = typeof req.booth === 'string' ? req.booth.trim() : null;
   const { db } = deps;
   const now = deps.now();
   return runTx(db, async (tx) => {
     const l = await loadSlot(tx, db, eid, slotId);
+    // 単一型はブースがなく、受付の1つだけ
+    const reception = isReceptionEvent(l.event);
+    const booth = reception ? RECEPTION_BOOTH : input;
+    if (faculty && !reception && action !== 'return' && (booth === null || !BOOTH.test(booth))) fail('invalid-argument', 'invalidInput');
     if (l.slot.kind === 'faculty' && action !== 'return') {
       if (!adminBoothsOf(l.slot).includes(booth as string)) fail('failed-precondition', 'notAssigned');
       // そのブースの対応中だけを操作する（ほかのブース・教員の端末の方は触らない）

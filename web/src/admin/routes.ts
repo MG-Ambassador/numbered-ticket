@@ -50,7 +50,7 @@ export const PAGES: PageDef[] = [
     icon: 'pen',
     subs: [
       { id: 'students', label: '学生の枠', need: 'event.manage' },
-      { id: 'faculty', label: '教員相談の紹介', need: 'event.manage' },
+      { id: 'faculty', label: '職員相談の紹介', need: 'event.manage' },
       { id: 'codes', label: 'コード', need: 'codes.manage' },
     ],
   },

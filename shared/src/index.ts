@@ -18,6 +18,8 @@ export const DEFAULTS = {
   skipReturnMinutes: 15,
   studentQueueLimit: { min: 1, max: 10, step: 1, default: 5 },
   facultyQueueLimit: { min: 10, max: 80, step: 5, default: 40 },
+  /** 単一型: 同時に相談できる職員の人数 */
+  staffCount: { min: 1, max: 20, default: 4 },
   memoMaxLength: 200,
   /** 発券時の呼び名（ニックネーム可）の最大文字数（コードポイント） */
   callNameMaxLength: 10,

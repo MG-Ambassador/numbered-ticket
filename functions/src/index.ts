@@ -25,8 +25,8 @@ initializeApp();
 //   0.25 vCPU・concurrency 1 では、コールドスタート（モジュールの読み込み・Firestore への接続）と scrypt が約4倍遅くなり、
 //   同時に2件来るだけで別インスタンスのコールドスタートが起きて、1回の操作に数秒かかっていた。
 //   相談開始・相談完了も、0.5 vCPU・concurrency 1 ではスタッフ2人が同時に押すだけでコールドスタート（本番で約4.4秒）が起きていた
-// - それ以外（定期処理を含む10関数）: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
-// 1台ずつ動いたときの合計は 1×10 + 0.5×10 = 15 vCPU で、全関数の一括デプロイでもクォータ（20 vCPU）に収まる。
+// - それ以外（定期処理を含む11関数）: 0.5 vCPU（1 vCPU 未満は concurrency 1 しか選べない）
+// 1台ずつ動いたときの合計は 1×10 + 0.5×11 = 15.5 vCPU で、全関数の一括デプロイでもクォータ（20 vCPU）に収まる。
 setGlobalOptions({ region: REGION, maxInstances: 10, cpu: 0.5, concurrency: 1 });
 const FAST = { cpu: 1, concurrency: 80 } as const;
 
@@ -116,6 +116,7 @@ export const skipTicket = callable(staff.skipTicket);
 export const returnTicket = callable(staff.returnTicket);
 export const setSlotPaused = callable(staff.setSlotPaused);
 export const setQueueLimit = callable(staff.setQueueLimit);
+export const setStaffCount = callable(staff.setStaffCount);
 
 // ---- 管理者 -------------------------------------------------------------------
 

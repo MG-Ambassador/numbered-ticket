@@ -1,11 +1,12 @@
-// スタッフの画面（S-01 ログイン、S-02 担当設定、S-09 担当を外れる）。列の操作は Queue.tsx
-import { useEffect, useState, type FormEvent } from 'react';
+// スタッフの画面（S-01 ログイン、S-02 担当設定、S-09 担当を外れる）。列の操作は Queue.tsx、職員相談の受付（単一型）は Reception.tsx
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signInAnonymously, signOut } from 'firebase/auth';
 import { collection, orderBy, query } from 'firebase/firestore';
 import {
   FUNCTION_NAMES,
   digitsOnly,
   formatStaffCode,
+  isReceptionEvent,
   paths,
   type ClaimSlotRequest,
   type EventDoc,
@@ -22,7 +23,9 @@ import { call, errorMessage, toApiError } from '../lib/api';
 import { loadShirokaneFont } from '../lib/fonts';
 import { useAuthState, useDoc, useQuery } from '../lib/hooks';
 import { Header, Loading, Notice } from '../ui';
+import { useQrCode } from '../lib/qrCode';
 import { Queue } from './Queue';
+import { Reception } from './Reception';
 
 loadShirokaneFont();
 
@@ -46,9 +49,13 @@ export function StaffApp() {
   const event = useDoc<EventDoc>(c.db, eid ? paths.event(eid) : null);
   const staff = useDoc<StaffDoc>(c.db, eid && uid ? paths.staff(eid, uid) : null);
 
+  // QR（/staff#code=8桁）のコードは、前回のログインより優先する
+  const [qr, clearQr] = useQrCode(8);
+
   useHeartbeat(!!eid);
 
   if (!auth.ready) return <Loading />;
+  if (qr) return <Login key={qr.seq} qrCode={qr.code} onDone={clearQr} onBack={eid ? clearQr : undefined} />;
   const ev = event.status === 'ok' ? event.data : null;
   if (!eid || !role || !uid || event.status === 'error' || (event.status === 'ok' && (!ev || ev.state === 'purged'))) return <Login />;
   if (event.status === 'loading' || staff.status === 'loading' || !ev) return <Loading />;
@@ -71,7 +78,8 @@ export function StaffApp() {
 
   const ctx: StaffContext = { c, eid, uid, role, event: ev, staff: st };
   if (role === 'student' && !st.slotId) return <ClaimSlot ctx={ctx} />;
-  if (role === 'faculty' && !st.booth) return <SetBooth />;
+  if (role === 'faculty' && !st.booth) return isReceptionEvent(ev) ? <StartReception /> : <SetBooth />;
+  if (role === 'faculty' && isReceptionEvent(ev)) return <Reception ctx={ctx} />;
   return <Queue ctx={ctx} />;
 }
 
@@ -93,13 +101,20 @@ function useHeartbeat(enabled: boolean) {
 
 // ---- S-01 ログイン ---------------------------------------------------------------
 
-function Login() {
-  const [code, setCode] = useState('');
+function Login({ qrCode, onDone, onBack }: { qrCode?: string; onDone?: () => void; onBack?: (() => void) | undefined }) {
+  const [code, setCode] = useState(qrCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+  // QR から来たときは、そのままログインする
+  useEffect(() => {
+    if (!qrCode || started.current) return;
+    started.current = true;
+    void login();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function login() {
     if (code.length !== 8) {
       setError('8桁のスタッフコードを入れてください。');
       return;
@@ -110,6 +125,7 @@ function Login() {
       const user = c.auth.currentUser ?? (await signInAnonymously(c.auth)).user;
       await call<StaffLoginRequest, StaffLoginResponse>(c.functions, FUNCTION_NAMES.staffLogin, { code });
       await user.getIdToken(true);
+      onDone?.();
     } catch (err) {
       const a = toApiError(err);
       setError(
@@ -127,12 +143,19 @@ function Login() {
     <main className="page">
       <Header eyebrow="スタッフ · STAFF" />
       <h1 className="t1">ログイン</h1>
-      <form className="list" onSubmit={submit} noValidate>
+      <form
+        className="list"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void login();
+        }}
+        noValidate
+      >
         <div className="field">
           <label className="label" htmlFor="s-code">
             スタッフコード（8桁）
           </label>
-          <p className="small p">担当ごとに違うコードです。学生スタッフは自分の枠のコード、教員スタッフは教員用のコードを入れてください。</p>
+          <p className="small p">担当ごとに違うコードです。学生スタッフは自分の枠のコード、職員相談の受付は受付用のコードを入れてください。</p>
           <input
             id="s-code"
             className="code-in"
@@ -153,6 +176,11 @@ function Login() {
           {busy ? '確認しています' : 'ログインする'}
         </button>
       </form>
+      {onBack && !busy && (
+        <button className="quiet" onClick={onBack}>
+          ログインせずにいまの担当へ戻る
+        </button>
+      )}
     </main>
   );
 }
@@ -224,7 +252,49 @@ function ClaimSlot({ ctx }: { ctx: StaffContext }) {
   );
 }
 
-// ---- S-02 担当設定（教員: ブース番号） --------------------------------------------
+// ---- S-02 担当設定（単一型: 受付の1台） -------------------------------------------
+
+/** ほかの端末が受付中だったとき・受付をやめたとき・管理者に外されたときに出る */
+function StartReception() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      await call<SetBoothRequest>(c.functions, FUNCTION_NAMES.setBooth, { booth: '' });
+    } catch (err) {
+      setError(
+        toApiError(err).reason === 'slotTaken'
+          ? 'ほかの端末（または本部の PC）が受付中です。その端末で「受付をやめる」を押すか、管理者に解除を頼んでください。'
+          : errorMessage(err),
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page">
+      <Header eyebrow="受付 · RECEPTION" />
+      <h1 className="t1">職員個別相談の受付</h1>
+      <p className="small p">受付は1台の端末で操作します。この端末では、まだ受付を始めていません。</p>
+      {error && (
+        <Notice kind="warn" icon="alert">
+          {error}
+        </Notice>
+      )}
+      <button className="btn" onClick={() => void start()} disabled={busy}>
+        この端末で受付を始める
+      </button>
+      <button className="quiet" onClick={() => void signOut(c.auth)}>
+        ログインをやめる（コードを入れ直す）
+      </button>
+    </main>
+  );
+}
+
+// ---- S-02 担当設定（職員: ブース番号。種類なしの既存イベントだけ） ------------------
 
 function SetBooth() {
   const [booth, setBooth] = useState('');
@@ -247,7 +317,7 @@ function SetBooth() {
     <main className="page">
       <Header eyebrow="スタッフ · STAFF" />
       <h1 className="t1">座っているブース</h1>
-      <p className="small p">教員相談は全学で一つの列です。ブースを設定すると、そのブースに次の方をお呼びできます。</p>
+      <p className="small p">職員相談は全学で一つの列です。ブースを設定すると、そのブースに次の方をお呼びできます。</p>
       <form className="list" onSubmit={submit}>
         <div className="field">
           <label className="label" htmlFor="s-booth">

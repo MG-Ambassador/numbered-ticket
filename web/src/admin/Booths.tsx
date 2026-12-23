@@ -1,15 +1,15 @@
 // ブース。左にブース一覧（絞り込みチップ付き）、右に選んだブースの詳細。
-// 学生ブースは PC から呼出〜終了・保留・復帰まで操作できる。教員ブースは、各教員の端末で操作するブースは状態の表示だけ、
-// 本部の PC で運用するブース（教員枠の adminBooths）は学生ブースと同じく呼出〜終了まで操作できる（1台の PC で複数の教員ブースをまとめて運用）。
+// 学生ブースは PC から呼出〜終了・保留・復帰まで操作できる。職員ブースは、各職員の端末で操作するブースは状態の表示だけ、
+// 本部の PC で運用するブース（職員枠の adminBooths）は学生ブースと同じく呼出〜終了まで操作できる（1台の PC で複数の職員ブースをまとめて運用）。
 // 読み取りは Today.tsx と同じ slots / queues / board の購読に、有効な整理券の1クエリを足すだけ（ブースごとには読まない）
 import { useEffect, useMemo, useState } from 'react';
 import { collection, orderBy, query, where } from 'firebase/firestore';
-import { ACTIVE_TICKET_STATES, DEFAULTS, FACULTY_SLOT_ID, formatDuration, paths, type BoardDoc, type QueueAction, type QueueDoc, type SlotDoc, type TicketDoc } from '@nt/shared';
+import { ACTIVE_TICKET_STATES, DEFAULTS, FACULTY_SLOT_ID, RECEPTION_BOOTH, formatDuration, paths, staffCountOf, type BoardDoc, type QueueAction, type QueueDoc, type SlotDoc, type TicketDoc } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Loading, Notice, Switch } from '../ui';
 import { AIcon, Badge, Pill } from './AIcon';
-import { buildBooths, isStudentView, OPERATOR_LABELS, ticketNo, type BoothView, type Student, type Ticket } from './boothModel';
+import { buildBooths, isStudentView, operatorLabel, ticketNo, type BoothView, type Student, type Ticket } from './boothModel';
 import { Chips } from './Chips';
 import type { AdminEvent } from './Console';
 import type { AdminSession } from './session';
@@ -19,7 +19,7 @@ import { usePhone } from './usePhone';
 /** 呼出3分超で口頭呼出を促す、相談15分超で注意色（相談員の画面と同じ） */
 const CALL_WARN_MS = 3 * 60_000;
 const CONSULT_WARN_MS = 15 * 60_000;
-/** 教員相談の待ちを何組まで並べるか（最大80組になるので、先頭だけ） */
+/** 職員相談の待ちを何組まで並べるか（最大80組になるので、先頭だけ） */
 const FACULTY_LIST_MAX = 10;
 
 type BoothFilter = 'all' | 'call' | 'hold' | 'none' | 'pc';
@@ -49,7 +49,7 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
   const phone = usePhone();
 
   const qById = useMemo(() => new Map(queues.status === 'ok' ? queues.data.map((q) => [q.id, q]) : []), [queues]);
-  const views = useMemo(() => (slots.status === 'ok' ? buildBooths(slots.data, qById, event.consultMinutes) : []), [slots, qById, event.consultMinutes]);
+  const views = useMemo(() => (slots.status === 'ok' ? buildBooths(slots.data, qById, event) : []), [slots, qById, event.kind, event.consultMinutes]);
 
   if (slots.status === 'loading' || queues.status === 'loading' || board.status === 'loading') return <Loading />;
   if (slots.status === 'error' || queues.status === 'error' || board.status === 'error') {
@@ -110,7 +110,7 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
                   <span>
                     <span className="tm nm">{x.name}</span>
                     <span className="lm soft nm">
-                      {OPERATOR_LABELS[x.operator]}・待ち {x.waiting.length}組
+                      {operatorLabel(x)}・待ち {x.waiting.length}組
                     </span>
                   </span>
                   <span className="stk">
@@ -134,6 +134,18 @@ export function Booths({ session, event, selected, onSelect }: { session: AdminS
                 now={now}
                 ctrl={canOperate && open}
                 canOperate={canOperate}
+                canToggle={canToggle}
+                onError={setError}
+              />
+            ) : current.reception ? (
+              <ReceptionDetail
+                session={session}
+                eid={eid}
+                event={event}
+                x={current}
+                byId={byId}
+                now={now}
+                ctrl={canOperate && open}
                 canToggle={canToggle}
                 onError={setError}
               />
@@ -246,7 +258,7 @@ function StudentDetail({
           <h2 className="hs">
             {x.no} {x.name}
           </h2>
-          <div className="lm soft">{OPERATOR_LABELS[x.operator]}</div>
+          <div className="lm soft">{operatorLabel(x)}</div>
         </div>
         <span className="sp" />
         {canToggle && (
@@ -401,7 +413,7 @@ function StudentDetail({
 
 type ActionFn = (a: QueueAction, okText: string, ticketId?: string, celebrate?: boolean) => Promise<void>;
 
-/** 対応中の表示と、呼出〜終了の操作（PC で運用するブース。学生・教員で共通） */
+/** 対応中の表示と、呼出〜終了の操作（PC で運用するブース。学生・職員で共通） */
 function CurrentPanel({
   x,
   byId,
@@ -493,9 +505,9 @@ function CurrentPanel({
 const BOOTH_RE = /^[0-9A-Za-z-]{1,16}$/;
 
 /**
- * 教員ブース。各教員の端末で操作するブースは状態の表示だけ。
+ * 職員ブース。各職員の端末で操作するブースは状態の表示だけ。
  * 本部の PC で運用するブース（adminBooths）は、呼出〜終了・保留・復帰まで操作できる。
- * どの教員ブースからでも、PC で運用するブースの追加・取りやめができる
+ * どの職員ブースからでも、PC で運用するブースの追加・取りやめができる
  */
 function FacultyDetail({
   session,
@@ -550,7 +562,7 @@ function FacultyDetail({
       if (celebrate) setCele(true);
       return true;
     } catch (e) {
-      onError(`教員相談 ${x.no}: ${errorMessage(e)}`);
+      onError(`職員相談 ${x.no}: ${errorMessage(e)}`);
       return false;
     } finally {
       setBusy(false);
@@ -570,26 +582,26 @@ function FacultyDetail({
         : adminBooths.includes(candidate)
           ? 'すでに PC で運用しています'
           : staffBooths.includes(candidate)
-            ? '教員の端末が使っているブース番号です'
+            ? '職員の端末が使っているブース番号です'
             : null;
   async function addBooth() {
     if (!candidate || candidateError) return;
-    if (await saveBooths([...adminBooths, candidate], `教員相談 ${candidate} を本部の PC で運用します`)) {
+    if (await saveBooths([...adminBooths, candidate], `職員相談 ${candidate} を本部の PC で運用します`)) {
       setNewBooth('');
       onSelect(`${FACULTY_SLOT_ID}:${candidate}`);
     }
   }
-  const removeBooth = (b: string) => void saveBooths(adminBooths.filter((v) => v !== b), `教員相談 ${b} の PC での運用をやめました`);
+  const removeBooth = (b: string) => void saveBooths(adminBooths.filter((v) => v !== b), `職員相談 ${b} の PC での運用をやめました`);
 
   return (
-    <section className="mcard detail" aria-label={`教員ブース ${x.no}`} aria-live="polite">
+    <section className="mcard detail" aria-label={`職員ブース ${x.no}`} aria-live="polite">
       <div className="top" style={{ margin: 0, alignItems: 'flex-start' }}>
         <div>
-          <div className="lm soft">教員ブース</div>
+          <div className="lm soft">職員ブース</div>
           <h2 className="hs">
             {x.no} {x.name}
           </h2>
-          <div className="lm soft">{OPERATOR_LABELS[x.operator]}</div>
+          <div className="lm soft">{operatorLabel(x)}</div>
         </div>
         <span className="sp" />
         {pc && canToggle && (
@@ -606,7 +618,7 @@ function FacultyDetail({
           <div className="alert warn" style={{ marginTop: 16, marginBottom: 0 }}>
             <AIcon name="pc" />
             <span className="msg ll">
-              {x.operator === 'none' ? '教員スタッフがログインしていません。下の「PC で運用する教員ブース」にブース番号を足すと、この PC から呼出〜終了まで操作できます。' : 'この教員の端末で操作します（管理画面からは呼出・終了ができません）。'}
+              {x.operator === 'none' ? '職員スタッフがログインしていません。下の「PC で運用する職員ブース」にブース番号を足すと、この PC から呼出〜終了まで操作できます。' : 'この職員の端末で操作します（管理画面からは呼出・終了ができません）。'}
             </span>
           </div>
           <div className="cur">
@@ -690,10 +702,10 @@ function FacultyDetail({
       )}
 
       <h3 className="tm sec-h">
-        PC で運用する教員ブース <span className="soft num">{adminBooths.length}</span>
+        PC で運用する職員ブース <span className="soft num">{adminBooths.length}</span>
       </h3>
       <p className="lm soft" style={{ marginTop: 0 }}>
-        教員の端末を使わずに、この PC 1台で複数の教員ブースをまとめて操作します。ブースごとに1組ずつ呼べます。
+        職員の端末を使わずに、この PC 1台で複数の職員ブースをまとめて操作します。ブースごとに1組ずつ呼べます。
       </p>
       {adminBooths.length > 0 && (
         <div className="acts" style={{ marginTop: 0 }}>
@@ -750,6 +762,183 @@ function FacultyDetail({
           1組の目安 {x.consultMin}分
         </Pill>
       </div>
+    </section>
+  );
+}
+
+/**
+ * 職員相談の受付（単一型）。ふだんは受付の端末で操作し、ここは状態の表示だけ。
+ * 受付の端末がないときは、この PC で受付をして、呼出・相談開始・保留・復帰まで操作できる
+ */
+function ReceptionDetail({
+  session,
+  eid,
+  event,
+  x,
+  byId,
+  now,
+  ctrl,
+  canToggle,
+  onError,
+}: {
+  session: AdminSession;
+  eid: string;
+  event: AdminEvent;
+  x: BoothView;
+  byId: Map<string, Ticket>;
+  now: number;
+  ctrl: boolean;
+  canToggle: boolean;
+  onError: (msg: string | null) => void;
+}) {
+  const snack = useSnack();
+  const [busy, setBusy] = useState(false);
+  const pc = x.operator === 'pc';
+  const calling = x.queue?.serving ?? [];
+  const skipped = x.queue?.skipped ?? [];
+  const next = x.waiting[0];
+  const count = staffCountOf(event);
+
+  async function run(req: Parameters<AdminSession['api']>[0], okText: string) {
+    setBusy(true);
+    onError(null);
+    try {
+      await session.api(req);
+      snack(okText);
+    } catch (e) {
+      onError(`職員相談の受付: ${errorMessage(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const action = (a: QueueAction, okText: string, ticketId?: string) =>
+    void run({ op: 'queueAction', eid, slotId: x.slotId, action: a, ...(ticketId ? { ticketId } : {}) }, okText);
+  const setPc = (on: boolean) =>
+    void run({ op: 'updateSlotSettings', eid, slotId: x.slotId, adminBooths: on ? [RECEPTION_BOOTH] : [] }, on ? 'この PC で受付を始めました' : 'PC での受付をやめました');
+
+  return (
+    <section className="mcard detail" aria-label="職員相談の受付" aria-live="polite">
+      <div className="top" style={{ margin: 0, alignItems: 'flex-start' }}>
+        <div>
+          <h2 className="hs">職員相談の受付</h2>
+          <div className="lm soft">
+            {operatorLabel(x)}・職員 {count}人
+          </div>
+        </div>
+        <span className="sp" />
+        {pc && canToggle && (
+          <button className="btn text" disabled={busy || calling.length > 0} title={calling.length > 0 ? '呼出中の方を相談開始か保留にしてから' : undefined} onClick={() => setPc(false)}>
+            PC での受付をやめる
+          </button>
+        )}
+      </div>
+
+      {!pc && (
+        <div className="alert warn" style={{ marginTop: 16, marginBottom: 0 }}>
+          <AIcon name="pc" />
+          <span className="msg ll">
+            {x.operator === 'none' ? '受付の端末がログインしていません。「コード」の QR を受付の端末で読むか、この PC で受付をしてください。' : '受付の端末で操作します（管理画面からは呼出などができません）。'}
+          </span>
+        </div>
+      )}
+      {x.operator === 'none' && canToggle && (
+        <div className="acts">
+          <button className="fab md" disabled={busy} onClick={() => setPc(true)}>
+            <AIcon name="pc" />
+            この PC で受付をする
+          </button>
+        </div>
+      )}
+      {pc && (
+        <div className="acts">
+          <button className="fab md" disabled={busy || !ctrl || !next || calling.length >= count} onClick={() => action('call', `${personOf(next!.number, byId.get(next!.ticketId))}を呼び出しました`)}>
+            <AIcon name="bell" />
+            次の方を呼ぶ{next ? `（${personOf(next.number, byId.get(next.ticketId))}）` : ''}
+          </button>
+        </div>
+      )}
+
+      <h3 className="tm sec-h">
+        呼出中 <span className="soft num">{calling.length}</span>
+      </h3>
+      {calling.length === 0 && <p className="bm soft" style={{ margin: 0 }}>いません。</p>}
+      {calling.map((e) => {
+        const t = byId.get(e.ticketId);
+        const who = personOf(e.number, t);
+        const elapsed = now - e.since.toMillis();
+        return (
+          <div key={e.ticketId} className="cur calling">
+            <div className="hm">{who}</div>
+            <div className="bm soft">
+              呼び出してから <span className={`num${elapsed > CALL_WARN_MS ? ' warn-text' : ''}`}>{formatDuration(elapsed)}</span>
+              {t?.arrivingAt ? ' · 向かっています' : ''}
+            </div>
+            {pc && (
+              <div className="acts">
+                <button className="fab md" disabled={busy || !ctrl} onClick={() => action('start', `${who}を対応終了にしました`, e.ticketId)}>
+                  <AIcon name="chat" />
+                  相談開始
+                </button>
+                <button className="btn warn" disabled={busy || !ctrl} onClick={() => action('hold', `${who}を保留にしました（${event.skipReturnMinutes}分）`, e.ticketId)}>
+                  <AIcon name="pause" />
+                  来ないので保留
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      <h3 className="tm sec-h">
+        保留中 <span className="soft num">{skipped.length}</span>
+      </h3>
+      {skipped.length === 0 ? (
+        <p className="bm soft" style={{ margin: 0 }}>ありません。</p>
+      ) : (
+        <ul className="q">
+          {skipped.map((h) => {
+            const left = h.returnDeadline.toMillis() - now;
+            const t = byId.get(h.ticketId);
+            return (
+              <li key={h.ticketId}>
+                <span className="qn num">{String(h.number).padStart(3, '0')}</span>
+                <span className="bl">{callNameOf(t)}</span>
+                <span className="sp" />
+                <span className="lm num">あと {formatDuration(left)}</span>
+                {pc && (
+                  <button className="btn tonal" disabled={busy || !ctrl || left <= 0} onClick={() => action('return', `${personOf(h.number, t)}を列に戻しました（番号順）`, h.ticketId)}>
+                    <AIcon name="back" />
+                    復帰
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <h3 className="tm sec-h">
+        待っている人 <span className="soft num">{x.waiting.length}</span>
+      </h3>
+      {x.waiting.length === 0 ? (
+        <p className="bm soft" style={{ margin: 0 }}>いません。</p>
+      ) : (
+        <ul className="q">
+          {x.waiting.slice(0, FACULTY_LIST_MAX).map((e) => (
+            <li key={e.ticketId}>
+              <span className="qn num">{String(e.number).padStart(3, '0')}</span>
+              <span className="bl">{callNameOf(byId.get(e.ticketId))}</span>
+              <span className="sp" />
+              <span className="lm soft">{byId.get(e.ticketId)?.grade ?? '学年の回答なし'}</span>
+            </li>
+          ))}
+          {x.waiting.length > FACULTY_LIST_MAX && (
+            <li>
+              <span className="lm soft">ほか {x.waiting.length - FACULTY_LIST_MAX}組</span>
+            </li>
+          )}
+        </ul>
+      )}
     </section>
   );
 }

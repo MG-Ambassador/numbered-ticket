@@ -8,6 +8,7 @@ import {
   consultWarnMinutes,
   estimateWaitMinutes,
   paths,
+  staffCountOf,
   type BoardDoc,
   type DashboardResponse,
   type QueueDoc,
@@ -19,7 +20,7 @@ import { errorMessage } from '../lib/api';
 import { useDoc, useNow, useQuery } from '../lib/hooks';
 import { Notice, Switch } from '../ui';
 import { AIcon, Badge, Pill } from './AIcon';
-import { buildBooths, isStudentView, OPERATOR_LABELS, ticketNo, type BoothView } from './boothModel';
+import { buildBooths, isStudentView, operatorLabel, ticketNo, type BoothView } from './boothModel';
 import { EVENT_STATE_LABELS, type AdminEvent } from './Console';
 import type { GoFn } from './routes';
 import { useConfirm } from './Confirm';
@@ -41,7 +42,7 @@ const WARNING_TITLE: Record<DashboardResponse['warnings'][number], string> = {
 };
 /** スタッフの生存確認がこれより古ければ注意（画面は1分ごとに送る） */
 const STALE_MS = 3 * 60_000;
-/** 人の印を並べる上限（教員相談の列は最大80組になるので、超えた分は数字で示す） */
+/** 人の印を並べる上限（職員相談の列は最大80組になるので、超えた分は数字で示す） */
 const MARKS_MAX = 24;
 
 export function Today({
@@ -110,14 +111,14 @@ export function Today({
   const staffById = new Map(staff.status === 'ok' ? staff.data.map((s) => [s.id, s]) : []);
   const slotList = slots.status === 'ok' ? slots.data : [];
   const callNames = new Map((tickets.status === 'ok' ? tickets.data : []).map((t) => [t.id, t.callName]));
-  const booths = useMemo(() => buildBooths(slotList, qById, event.consultMinutes), [slots, qById, event.consultMinutes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const booths = useMemo(() => buildBooths(slotList, qById, event), [slots, qById, event.kind, event.consultMinutes]); // eslint-disable-line react-hooks/exhaustive-deps
   const students = booths.filter(isStudentView);
   const faculty = booths.filter((x) => x.kind === 'faculty');
   const totalWaiting = b ? Object.values(b.slots).reduce((n, s) => n + s.waitingNumbers.length, 0) : 0;
   const totalServing = b ? Object.values(b.slots).reduce((n, s) => n + s.servingNumbers.length, 0) : 0;
   const totalHeld = booths.filter((x) => x.kind === 'student').reduce((n, x) => n + x.held.length, 0) + (qById.get(FACULTY_SLOT_ID)?.skipped.length ?? 0);
 
-  // ブース平均の待ち時間（待ちのある列だけの平均。教員相談は1列として数える）。来場者の画面の「いま並ぶと」と同じ計算
+  // ブース平均の待ち時間（待ちのある列だけの平均。職員相談は1列として数える）。来場者の画面の「いま並ぶと」と同じ計算
   const waitingCols = [...students, ...faculty.slice(0, 1)].filter((x) => x.waiting.length > 0);
   const avgWait = waitingCols.length ? Math.round(waitingCols.reduce((n, x) => n + (b?.slots[x.slotId] ? estimateWaitMinutes(b.slots[x.slotId]!, x.waiting.length) : 0), 0) / waitingCols.length) : 0;
 
@@ -140,7 +141,7 @@ export function Today({
 
   // ---- 要対応（今の購読と dashboard の結果だけから作る） ----
   const live = event.state === 'scheduled' || event.state === 'open';
-  const label = (x: BoothView) => (x.kind === 'student' ? `${x.no} ${x.name}` : `教員相談 ブース ${x.no}`);
+  const label = (x: BoothView) => (x.kind === 'student' ? `${x.no} ${x.name}` : x.reception ? '職員相談の受付' : `職員相談 ブース ${x.no}`);
   const unlogged = students.filter((x) => x.operator === 'none' && x.waiting.length > 0);
   const unloggedWaiting = unlogged.reduce((n, x) => n + x.waiting.length, 0);
   const attention: Attention[] = [];
@@ -197,7 +198,7 @@ export function Today({
   for (const s of slotList) {
     const bs = b?.slots[s.id];
     if (!bs || bs.status !== 'paused' || bs.pauseReason !== 'limit') continue;
-    const name = s.kind === 'student' ? `${s.location ?? ''} ${s.profile.department} ${s.profile.nickname}`.trim() : '教員相談';
+    const name = s.kind === 'student' ? `${s.location ?? ''} ${s.profile.department} ${s.profile.nickname}`.trim() : '職員相談';
     const range = s.kind === 'faculty' ? DEFAULTS.facultyQueueLimit : DEFAULTS.studentQueueLimit;
     const waiting = bs.waitingNumbers.length;
     attention.push({
@@ -214,13 +215,13 @@ export function Today({
         ) : null,
     });
   }
-  // 教員相談に担当がいない（学生ブースの未ログインは、上の赤い警告で扱う）
+  // 職員相談に担当がいない（学生ブースの未ログインは、上の赤い警告で扱う）
   if (event.state === 'open' && faculty.length === 1 && faculty[0]!.operator === 'none') {
     attention.push({
       key: 'faculty-nobody',
       urgent: false,
-      title: '教員相談に担当がいません',
-      detail: '教員スタッフがコードでログインしてブース番号（S-1 など）を入れるか、「ブース」で教員ブースを本部の PC で運用すると受付が始まります。',
+      title: '職員相談に担当がいません',
+      detail: faculty[0]!.reception ? '受付の端末で「コード」の QR を読んでログインするか、「ブース」で本部の PC から受付を始めてください。' : '職員スタッフがコードでログインしてブース番号（S-1 など）を入れるか、「ブース」で職員ブースを本部の PC で運用すると受付が始まります。',
       ack: faculty[0]!.waiting.length > 0 ? { text: `待ち ${faculty[0]!.waiting.length}組` } : undefined,
     });
   }
@@ -358,9 +359,13 @@ export function Today({
             )}
             {faculty.length > 0 && (
               <>
-                <h3 className="tm sec-h">教員相談（全学で1つの列）</h3>
-                <div className="lm soft" style={{ marginBottom: 8 }}>各教員の端末か、本部の PC（「PC」の印のブース）で操作します。PC のブースは「ブース」から呼出〜終了まで操作できます。</div>
-                <div className="ppl" aria-label={`教員相談の待ち ${faculty[0]!.waiting.length}組`}>
+                <h3 className="tm sec-h">職員相談（全学で1つの列）</h3>
+                <div className="lm soft" style={{ marginBottom: 8 }}>
+                  {faculty[0]!.reception
+                    ? `受付の1台で操作します（職員 ${staffCountOf(event)}人）。呼んだ方が受付に来て「相談開始」を押すと、対応終了になります。`
+                    : '各職員の端末か、本部の PC（「PC」の印のブース）で操作します。PC のブースは「ブース」から呼出〜終了まで操作できます。'}
+                </div>
+                <div className="ppl" aria-label={`職員相談の待ち ${faculty[0]!.waiting.length}組`}>
                   <Marks waiting={faculty[0]!.waiting.length} held={faculty[0]!.queue?.skipped.length ?? 0} />
                 </div>
                 <div className={phone ? 'prows' : 'board'}>
@@ -508,12 +513,19 @@ function Marks({ waiting, held }: { waiting: number; held: number }) {
   );
 }
 
+/** いまの方。職員相談の受付は何組も続けて呼べるので、組数も出す */
+function servingText(x: BoothView, callName: string | undefined): string {
+  const n = x.reception ? (x.queue?.serving.length ?? 0) : 1;
+  if (n > 1) return `呼出中 ${n}組`;
+  return `${ticketNo(x.serving!.number)} ${callName ? `${callName}さん` : ''}`.trim();
+}
+
 /** ブース盤の1枚。番号・表示名・状態・人の印（待ち人数、保留は点線）。押すとブースの画面へ */
 function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: string | undefined; bsPaused: boolean; onOpen: () => void }) {
   const waiting = x.waiting.length;
-  const who = x.serving ? `${ticketNo(x.serving.number)} ${callName ? `${callName}さん` : ''}`.trim() : x.operator === 'none' ? '—' : '待機中';
+  const who = x.serving ? servingText(x, callName) : x.operator === 'none' ? '—' : '待機中';
   return (
-    <button className={`tile s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${OPERATOR_LABELS[x.operator]}、待ち${waiting}組`}>
+    <button className={`tile s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${operatorLabel(x)}、待ち${waiting}組`}>
       <div className="r">
         <span className="tm">{x.no}</span>
         <span className="bm">{x.name}</span>
@@ -534,9 +546,9 @@ function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: 
           <Marks waiting={waiting} held={x.held.length} />
         </div>
       )}
-      <div className="lm soft">{OPERATOR_LABELS[x.operator]}</div>
+      <div className="lm soft">{operatorLabel(x)}</div>
       <div className="r lm soft">
-        <span>{x.kind === 'student' || x.operator === 'pc' ? `待ち ${waiting}組` : '各教員の端末で操作'}</span>
+        <span>{x.kind === 'student' || x.reception || x.operator === 'pc' ? `待ち ${waiting}組` : '各職員の端末で操作'}</span>
         <span className="sp" />
         <span>{who}</span>
       </div>
@@ -547,12 +559,12 @@ function BoothTile({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: 
 /** スマホのブースの1行（番号・表示名・いまの方と待ち・状態）。色はタイルと同じ（呼出中＝黄、対応中＝墨） */
 function BoothRow({ x, callName, bsPaused, onOpen }: { x: BoothView; callName: string | undefined; bsPaused: boolean; onOpen: () => void }) {
   const waiting = x.waiting.length;
-  const who = x.serving ? `${ticketNo(x.serving.number)} ${callName ? `${callName}さん` : ''}`.trim() : null;
-  const line = [who, x.kind === 'student' || x.operator === 'pc' ? `待ち${waiting}組` : '各教員の端末で操作', x.held.length > 0 ? `保留${x.held.length}` : null, x.operator === 'pc' ? '本部PC' : null]
+  const who = x.serving ? servingText(x, callName) : null;
+  const line = [who, x.kind === 'student' || x.reception || x.operator === 'pc' ? `待ち${waiting}組` : '各職員の端末で操作', x.held.length > 0 ? `保留${x.held.length}` : null, x.operator === 'pc' ? '本部PC' : null]
     .filter(Boolean)
     .join('・');
   return (
-    <button className={`prow s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${OPERATOR_LABELS[x.operator]}、待ち${waiting}組`}>
+    <button className={`prow s-${x.state}`} onClick={onOpen} aria-label={`${x.no} ${x.name}、${operatorLabel(x)}、待ち${waiting}組`}>
       <span className="bid">{x.no}</span>
       <span className="col">
         <span className="ll nm">{x.name}</span>

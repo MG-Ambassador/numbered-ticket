@@ -165,11 +165,18 @@ node scripts/create-operator.mjs --project oc-ticket-2027 --login-id <運営ID> 
 **イベントの種類（`EventDoc.kind`、作成時に固定）**:
 
 - `'booth'`（ブース型・学生個別相談）: 学生枠だけ。`createEvent` は教員枠・教員の列・board の教員項目・教員コードを作らない（`secrets/codes.facultyCode` は `null`、board は空の `slots`）。教員のスタッフコードでは入れない（`staffLogin` は `facultyCode` が `null` なら教員に一致させない）。`updateFacultyProfile`・`reissueCode(kind: 'faculty')` は `noFacultySlot`
-- `'single'`（単一型・教員個別相談）: 全学で1列の教員枠（`FACULTY_SLOT_ID`）だけ。`importSlots`・`upsertSlot`・`reissueCode(kind: 'slot')` は `noStudentSlots`
+- `'single'`（単一型・職員個別相談）: 全学で1列の教員枠（`FACULTY_SLOT_ID`）だけ。`importSlots`・`upsertSlot`・`reissueCode(kind: 'slot')` は `noStudentSlots`
 - `createEvent` は `settings.kind` が必須（`'booth' | 'single'` 以外・無しは `invalidInput`）。`updateEvent` の `settings` に `kind` が含まれていたら `invalidInput`（黙って無視しない）
 - **`kind` が無い既存のイベントは、学生・教員の両方を受け付ける**。判定は `shared` の `eventHasStudents(ev)` / `eventHasFaculty(ev)` に集約（`kind` が無ければどちらも true）
 - 来場者が種類を知る経路は `EventDoc`（自イベントのクレームを持つ全員が読める）。board には載せない（枠が0件のブース型でも判定できるように、枠の有無ではなくイベントの値で決める）
 - `scripts/seed-emulator.mjs` の既定は `booth`（学生枠 5 つだけ・教員コードなし）。`--kind single` で単一型
+
+**受付方式（単一型。2026-12-23 に変更）**:
+
+- 職員は端末を持たず、受付の1台で全員分を操作する。受付用のコード（`secrets/codes.facultyCode`）でログインすると、空いていればそのまま受付になる。2台目は受付になれない
+- 同時に呼べるのは `staffCount` 組まで。「相談開始」（`startConsult`）で整理券は `completed` になる。相談の終わりは記録しないので `startedAt` と `recentDurations` には入れず、待ち時間の目安は設定の相談時間と職員の人数から計算する
+- `setStaffCount` で、受付の端末から当日も人数を変えられる
+- `staffLogin` は、別のイベントの担当を持ったままの端末からの切り替えを `alreadyAssigned` で断る（QR で切り替えると、前の担当が占有されたまま残るため）
 
 ### 10. トランザクションの再試行
 

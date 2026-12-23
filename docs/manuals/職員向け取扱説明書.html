@@ -246,7 +246,7 @@ table.t td:first-child { white-space: nowrap; font-weight: 700; }
 .svgfig svg { display: block; width: 100%; height: auto; min-width: 560px; }
 .svgfig svg text { font-family: var(--body); }
 .cut { border: 2px dashed var(--ink-soft); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px; position: relative; }
-.cut::before { content: "✂ 切り取って学生スタッフ・教員に配れます"; position: absolute; top: -14px; left: 20px; background: var(--bg); padding: 0 10px; font-size: 15px; color: var(--ink-soft); }
+.cut::before { content: "✂ 切り取って学生スタッフ・受付担当に配れます"; position: absolute; top: -14px; left: 20px; background: var(--bg); padding: 0 10px; font-size: 15px; color: var(--ink-soft); }
 .blank { display: inline-block; min-width: 12em; border-bottom: 2px solid var(--ink); }
 footer { font-size: 15px; color: var(--ink-soft); border-top: 1px solid var(--rule); padding-top: 16px; }
 
@@ -292,7 +292,7 @@ html { scroll-behavior: smooth; }
     <div class="eyebrow">オープンキャンパス 個別相談</div>
     <h1>整理券システム<br>取扱説明書</h1>
     <p class="sub">職員の方が、ひとりで準備から当日の運営までできるようになるための説明書です。</p>
-    <p class="meta">2026年11月版 ／ 対象：システムを引き継ぐ大学職員の方</p>
+    <p class="meta">2026年12月版 ／ 対象：システムを引き継ぐ大学職員の方</p>
   </div>
   <svg viewBox="0 0 200 200" role="img" aria-label="スマートフォンに整理券 No.104 が表示されている絵">
     <circle cx="100" cy="100" r="96" fill="var(--sunk)"/>
@@ -314,7 +314,7 @@ html { scroll-behavior: smooth; }
     <div class="box note"><span class="ic">1</span><div><b>はじめて読むとき</b><p>第1章〜第3章を読んでください。「何をするしくみか」「どんな言葉が出てくるか」がわかります。15分ほどで読めます。</p></div></div>
     <div class="box note"><span class="ic">2</span><div><b>準備をするとき</b><p>第4章で全体の流れを見てから、第5章の手順どおりに進めてください。</p></div></div>
     <div class="box note"><span class="ic">3</span><div><b>当日</b><p>第5章の「当日の操作」と、第9章の「困ったとき」を手元に置いてください。</p></div></div>
-    <div class="box note"><span class="ic">4</span><div><b>学生スタッフ・教員に渡すもの</b><p>第6章は切り取って配れるようにしてあります。</p></div></div>
+    <div class="box note"><span class="ic">4</span><div><b>学生スタッフ・受付担当に渡すもの</b><p>第6章は切り取って配れるようにしてあります。</p></div></div>
   </div>
   <p>この説明書では、画面に出てくる<b>ボタンの名前</b>を <span class="btnname">このように</span> 囲んで書いています。画面の文字とまったく同じなので、探すときの目印にしてください。画面の絵にある <span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">1</span> のような赤い丸の数字は、絵の横の説明と対応しています。</p>
   <nav class="toc" aria-label="目次">
@@ -341,10 +341,10 @@ html { scroll-behavior: smooth; }
 
   <h3>ひとことで言うと</h3>
   <p style="font-size:21px;line-height:1.8">病院や銀行でもらう<span class="mk"><b>「番号札」を、来場者のスマートフォンに配るしくみ</b></span>です。</p>
-  <p>オープンキャンパスの「個別相談」には、<b>学生による相談</b>と<b>教員による相談</b>があります。これまでは相談ブースの前に列ができ、来場者はずっと立って待つ必要がありました。このシステムを使うと、来場者は整理券をスマホで受け取り、<b>順番が来るまで模擬授業やキャンパスツアーなど、ほかの企画を見て回れます</b>。順番が来ると、スマホの画面に「お呼び出しです」と大きく表示されます。</p>
+  <p>オープンキャンパスの「個別相談」には、<b>学生による相談（ブース型）</b>と<b>職員による相談（単一型）</b>があります。これまでは相談ブースの前に列ができ、来場者はずっと立って待つ必要がありました。このシステムを使うと、来場者は整理券をスマホで受け取り、<b>順番が来るまで模擬授業やキャンパスツアーなど、ほかの企画を見て回れます</b>。順番が来ると、スマホの画面に「お呼び出しです」と大きく表示されます。</p>
 
   <div class="svgfig">
-    <svg viewBox="0 0 820 300" role="img" aria-label="来場者・学生スタッフ・教員・職員の関係図">
+    <svg viewBox="0 0 820 300" role="img" aria-label="来場者・学生スタッフ・職員相談の受付・管理者の関係図">
       <rect x="0" y="0" width="820" height="300" fill="var(--surface)"/>
       <!-- 来場者 -->
       <g transform="translate(40,70)">
@@ -358,7 +358,7 @@ html { scroll-behavior: smooth; }
       <rect x="300" y="88" width="220" height="96" rx="18" fill="var(--sunk)" stroke="var(--ink)" stroke-width="2"/>
       <text x="410" y="126" text-anchor="middle" font-size="18" font-weight="700" fill="var(--ink)">整理券システム</text>
       <text x="410" y="152" text-anchor="middle" font-size="14" fill="var(--ink-soft)">インターネット上にあります</text>
-      <text x="410" y="172" text-anchor="middle" font-size="14" fill="var(--ink-soft)">（機械の設置は不要）</text>
+      <text x="410" y="172" text-anchor="middle" font-size="14" fill="var(--ink-soft)">（専用機は不要）</text>
       <!-- 矢印 来場者 -->
       <path d="M150 112 H290" stroke="var(--visitor)" stroke-width="3" fill="none" marker-end="url(#arV)"/>
       <text x="220" y="102" text-anchor="middle" font-size="15" fill="var(--visitor)">① 整理券を取る</text>
@@ -375,8 +375,8 @@ html { scroll-behavior: smooth; }
         <use href="#person" width="52" height="70" style="color:var(--staff)"/>
         <use href="#hand-phone" x="40" y="34" width="16" height="27"/>
       </g>
-      <text x="720" y="182" font-size="17" font-weight="700" fill="var(--staff)">教員</text>
-      <text x="720" y="204" font-size="14" fill="var(--ink-soft)">自分のスマホで</text>
+      <text x="720" y="182" font-size="17" font-weight="700" fill="var(--staff)">職員相談の受付</text>
+      <text x="720" y="204" font-size="14" fill="var(--ink-soft)">受付の1台で操作</text>
       <path d="M590 96 L530 116" stroke="var(--staff)" stroke-width="3" fill="none" marker-end="url(#arS)"/>
       <path d="M590 186 L530 164" stroke="var(--staff)" stroke-width="3" fill="none" marker-end="url(#arS)"/>
       <text x="560" y="140" text-anchor="middle" font-size="15" fill="var(--staff)">② 次の方を呼ぶ</text>
@@ -401,18 +401,18 @@ html { scroll-behavior: smooth; }
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th>だれ</th><th>使うもの</th><th>すること</th></tr></thead>
     <tbody>
-      <tr><td style="color:var(--visitor)">来場者</td><td>自分のスマホ</td><td>会場のポスターの QR コードを読み取り、整理券を受け取って待つ。呼ばれたらブースへ行く。</td></tr>
+      <tr><td style="color:var(--visitor)">来場者</td><td>自分のスマホ</td><td>会場のポスターの QR コードを読み取り、整理券を受け取って待つ。呼ばれたらブースや受付へ行く。学生相談と職員相談で1枚ずつ同時に持てる。</td></tr>
       <tr><td style="color:var(--staff)">学生スタッフ</td><td>自分のスマホ</td><td>自分の列に並んだ来場者を、1組ずつ呼び出して相談にのる。</td></tr>
-      <tr><td style="color:var(--staff)">教員</td><td>自分のスマホ</td><td>教員相談の列（全学で1本）の先頭の方を、自分の座っているブースに呼ぶ。</td></tr>
-      <tr><td style="color:var(--admin)">職員（管理者）</td><td>パソコン（スマホでも可）</td><td>事前の準備（日時・学生の登録・コードの配布）と、当日の見守り・トラブル対応。<b>この説明書を読んでいるあなたです。</b></td></tr>
+      <tr><td style="color:var(--staff)">職員相談の受付</td><td>受付の1台（タブレット・PC など）</td><td>職員相談の列（全学で1本）を1台で操作する。各職員は端末を持たない。ブース分けはなく、来た方を「相談開始」で対応終了にする。</td></tr>
+      <tr><td style="color:var(--admin)">職員（管理者）</td><td>パソコン（スマホでも可）</td><td>事前の準備（日時・学生の登録・コードと QR の配布）と、当日の見守り・トラブル対応。<b>この説明書を読んでいるあなたです。</b></td></tr>
     </tbody>
   </table></div>
 
   <h3>このシステムのよいところ</h3>
   <div class="two">
-    <div class="box tip"><span class="ic">✓</span><div><b>機械を用意しなくてよい</b><p>受付用のタブレットや大きなモニターは使いません。来場者もスタッフも、自分のスマホだけで使えます。</p></div></div>
+    <div class="box tip"><span class="ic">✓</span><div><b>特別な機械はいらない</b><p>来場者も学生スタッフも自分のスマホで、職員相談の受付も手持ちのタブレットや PC 1台だけで使えます。</p></div></div>
     <div class="box tip"><span class="ic">✓</span><div><b>アプリを入れなくてよい</b><p>QR コードを読み取れば、ふだんのインターネットの画面（ブラウザ）でそのまま動きます。</p></div></div>
-    <div class="box tip"><span class="ic">✓</span><div><b>個人情報を集めない</b><p>来場者の名前・電話番号・学校名は聞きません。番号で区別します。相談メモは閉場時に自動で消えます。</p></div></div>
+    <div class="box tip"><span class="ic">✓</span><div><b>個人情報を集めない</b><p>来場者の名前・電話番号・学校名は聞きません。呼び名（ニックネーム可）と番号で区別します。相談メモは対応終了や閉場で自動で消えます。</p></div></div>
     <div class="box tip"><span class="ic">✓</span><div><b>開場・閉場は自動</b><p>決めた時刻になると自動で受付が始まり、自動で終わります。</p></div></div>
   </div>
 </section>
@@ -434,17 +434,18 @@ html { scroll-behavior: smooth; }
 
   <h3>このシステムの言葉</h3>
   <div class="terms">
-    <div class="term"><h4>イベント</h4><p>オープンキャンパス1回分のことです。日にちごとに1つ作ります。</p><p class="ex">例：「2027年3月 オープンキャンパス」</p></div>
-    <div class="term"><h4>枠（わく）</h4><p>相談を受ける窓口のことです。学生スタッフ1人につき1つの枠、教員相談は全体で1つの枠です。</p></div>
-    <div class="term"><h4>列（れつ）</h4><p>その枠に並んでいる来場者の順番です。学生の枠ごとに1本ずつ、教員相談は全学で1本です。</p></div>
-    <div class="term"><h4>入場コード（7桁）</h4><p>来場者が使う数字です。会場のポスターに書きます。QR コードを読み取った人は入力しなくてよい仕組みです。</p><p class="ex">例：038-4712</p></div>
-    <div class="term"><h4>スタッフコード（8桁）</h4><p>学生スタッフと教員がログインに使う数字です。<b>学生は枠ごとに別の番号</b>、教員は全員共通の番号です。</p><p class="ex">例：5182-9364</p></div>
-    <div class="term"><h4>上限（じょうげん）</h4><p>1つの列に並べる組数の上限です。いっぱいになると、その列は自動で受付を止めます。</p><p class="ex">学生の枠は1〜10組（最初は5組）、教員相談は10〜80組（最初は40組）</p></div>
+    <div class="term"><h4>イベント</h4><p>オープンキャンパス1回分の相談の種類ごとの単位です。<b>ブース型（学生個別相談）</b>か<b>単一型（職員個別相談）</b>を選んで作ります。</p><p class="ex">例：「2027年3月 オープンキャンパス（学生相談）」</p></div>
+    <div class="term"><h4>枠（わく）</h4><p>相談を受ける窓口のことです。学生スタッフ1人につき1つの枠、職員相談は全体で1つの枠です。</p></div>
+    <div class="term"><h4>列（れつ）</h4><p>その枠に並んでいる来場者の順番です。学生の枠ごとに1本ずつ、職員相談は全学で1本です。</p></div>
+    <div class="term"><h4>職員の人数</h4><p>単一型（職員個別相談）で同時に相談できる職員の人数です（1〜20人、最初は4人）。同時に呼べる組数と待ち時間の目安に使います。イベント設定でも当日の受付画面でも変えられます。</p></div>
+    <div class="term"><h4>入場コード（7桁）</h4><p>来場者が使う数字です。会場のポスターに書きます。QR コードを読み取った人は入力しなくてよい仕組みです。</p><p class="ex">例：000-0000（実際の番号は管理画面で確認）</p></div>
+    <div class="term"><h4>スタッフコード（8桁）</h4><p>学生スタッフや職員相談の受付がログインに使う数字です。<b>学生は枠ごとに別の番号</b>、職員相談は受付用の番号が1つです。QR コードを読むと自動でログインできます。</p><p class="ex">例：0000-0000（実際の番号は管理画面で確認）</p></div>
+    <div class="term"><h4>上限（じょうげん）</h4><p>1つの列に並べる組数の上限です。いっぱいになると、その列は自動で受付を止めます。</p><p class="ex">学生の枠は1〜10組（最初は5組）、職員相談は10〜80組（最初は40組）</p></div>
     <div class="term"><h4>一時停止</h4><p>新しい整理券の受付だけを止めることです。<b>すでに並んでいる人はそのまま呼べます。</b>休憩や交代のときに使います。</p></div>
-    <div class="term"><h4>不在（ふざい）／復帰（ふっき）</h4><p>呼んでも来ない人を「不在」にします。その人が決められた時間内（最初は15分）に来れば、「復帰」で列の番号順の位置に戻せます。</p></div>
-    <div class="term"><h4>開場／閉場</h4><p>受付を始めること／終えることです。<b>閉場すると元に戻せません。</b>残っていた整理券と相談メモは消えます。</p></div>
-    <div class="term"><h4>ブース</h4><p>相談をする机の場所です。「A-1」「F-2」のような記号で表します。来場者の呼出画面にこの記号が出ます。</p></div>
-    <div class="term"><h4>問診メモ</h4><p>来場者が整理券を取るときに書く「聞きたいこと」です（書かなくてもよい）。スタッフが事前に読めます。閉場で自動的に消えます。</p></div>
+    <div class="term"><h4>保留（不在）／復帰</h4><p>呼んでも来ない人を「保留（不在）」にします。その人が決められた時間内（最初は15分）に来れば、列の番号順の位置に戻せます。</p></div>
+    <div class="term"><h4>開場／閉場</h4><p>受付を始めること／終えることです。閉場すると整理券と相談メモは消えます。</p></div>
+    <div class="term"><h4>ブース／受付</h4><p>学生相談では「A-1」のような机の記号が出ます。職員個別相談（単一型）にはブース分けはなく、来場者には「職員相談の受付へお越しください」と出ます。</p></div>
+    <div class="term"><h4>問診メモ</h4><p>来場者が整理券を取るときに書く「聞きたいこと」です（書かなくてもよい）。スタッフが事前に読めます。完了や閉場で自動的に消えます。</p></div>
     <div class="term"><h4>統計</h4><p>何組が来たか、平均何分待ったか、などの集計です。個人がわからない形で残ります。</p></div>
   </div>
 </section>
@@ -452,13 +453,14 @@ html { scroll-behavior: smooth; }
 <!-- ===================== 第3章 ===================== -->
 <section class="ch" id="ch3">
   <div class="ch-head"><span class="ch-no">第3章</span><h2>3つの入口（アドレス）</h2></div>
-  <p>システムには、使う人に合わせて<b>3つの入口</b>があります。アドレスの最後が違うだけです。</p>
+  <p>システムには、使う人に合わせて<b>3種類の入口</b>があります。来場者の入口は、学生相談と職員相談でアドレスが分かれています。</p>
   <div class="doors">
-    <div class="door v"><span class="lbl">来場者の入口</span><div class="url">https://oc-ticket-2027.web.app/</div><p>ポスターの QR コードからここが開きます。ふつうは職員が開くことはありません。</p><p class="small soft">必要なもの：入場コード（7桁）</p></div>
-    <div class="door s"><span class="lbl">スタッフの入口</span><div class="url">https://oc-ticket-2027.web.app/staff</div><p>学生スタッフと教員が、自分のスマホで開きます。</p><p class="small soft">必要なもの：スタッフコード（8桁）だけ。名前やパスワードは不要</p></div>
-    <div class="door a"><span class="lbl">管理者の入口</span><div class="url">https://oc-ticket-2027.web.app/admin</div><p>職員が使います。準備も当日の見守りもここで行います。</p><p class="small soft">必要なもの：ID（メールアドレス）とパスワード</p></div>
+    <div class="door v"><span class="lbl">来場者の入口</span><div class="url">学生相談：https://oc-ticket-2027.web.app/student</div><div class="url">職員相談：https://oc-ticket-2027.web.app/office</div><p>ポスターの QR コード（それぞれ末尾に <code>#code=7桁</code>）からここが開きます。以前の <code>/#code=…</code> も自動で種類の画面へ移ります。</p><p class="small soft">必要なもの：入場コード（7桁）。QR を読むと入力不要</p></div>
+    <div class="door s"><span class="lbl">スタッフの入口</span><div class="url">https://oc-ticket-2027.web.app/staff</div><p>学生スタッフと、職員相談の受付担当が開きます。管理画面の「コード」にある QR（末尾に <code>#code=8桁</code>）を読むと、そのまま自動でログインできます。</p><p class="small soft">必要なもの：スタッフコード（8桁）だけ。8桁の手入力も残っています</p></div>
+    <div class="door a"><span class="lbl">管理者の入口</span><div class="url">https://oc-ticket-2027.web.app/admin</div><p>職員が使います。準備も当日の見守りもここで行います。</p><p class="small soft">必要なもの：運営IDとパスワード（有効期間は8時間、タブを閉じるとログアウト）</p></div>
   </div>
-  <div class="box warn"><span class="ic">!</span><div><b>アドレスが変わることがあります</b><p>上のアドレスは2026年11月時点のものです。大学の正式なアドレスに変わった場合は、技術担当者から新しいアドレスを教えてもらい、この欄に書き直してください。</p><p>新しいアドレス：<span class="blank">&nbsp;</span></p></div></div>
+  <div class="box tip"><span class="ic">★</span><div><b>学生相談と職員相談を同じスマホで読んでも上書きされません</b><p>URL とログインの記録が別々になっているため、同じ来場者が両方の QR を読めば、それぞれの整理券を1枚ずつ同時に持てます。QR のコードは前回の入場の記録より必ず優先されます。</p></div></div>
+  <div class="box warn"><span class="ic">!</span><div><b>アドレスが変わることがあります</b><p>上のアドレスは2026年12月時点のものです。大学の正式なアドレスに変わった場合は、技術担当者から新しいアドレスを教えてもらい、この欄に書き直してください。</p><p>新しいアドレス：<span class="blank">&nbsp;</span></p></div></div>
   <div class="box tip"><span class="ic">★</span><div><b>管理者の入口は「お気に入り」に登録しておくと便利です</b><p>ブラウザでアドレスを開いたら、<span class="key">Ctrl</span> ＋ <span class="key">D</span>（Mac は <span class="key">⌘</span> ＋ <span class="key">D</span>）を押すと登録できます。次からは「お気に入り」から開けます。</p></div></div>
 </section>
 
@@ -467,16 +469,16 @@ html { scroll-behavior: smooth; }
   <div class="ch-head"><span class="ch-no">第4章</span><h2>準備から当日までの流れ</h2></div>
   <p>オープンキャンパス1回分の、おおまかな流れです。左の時期は目安です。</p>
   <ol class="timeline">
-    <li><span class="when">1か月前</span><span class="dot"></span><div class="what"><b>イベントを作る</b><span>名前・開場と閉場の日時・相談テーマを決めて登録します。<a href="#s-event">→ 5-3</a></span></div></li>
-    <li><span class="when">3週間前</span><span class="dot"></span><div class="what"><b>学生スタッフの枠を登録する</b><span>ニックネーム・学部学年・自己紹介・タグ・ブースの位置を登録します。教員相談の紹介文も直します。<a href="#s-slots">→ 5-4・5-5</a></span></div></li>
-    <li><span class="when">2週間前</span><span class="dot"></span><div class="what"><b>ポスターを作る</b><span>入場コード（7桁）と QR コードのアドレスを、ポスターの担当者に渡します。<a href="#s-codes">→ 5-6</a></span></div></li>
-    <li><span class="when">1週間前</span><span class="dot"></span><div class="what"><b>スタッフにコードと使い方を渡す</b><span>学生には「自分の枠のコード」、教員には「教員のコード」を伝え、第6章を配ります。</span></div></li>
-    <li><span class="when">前日</span><span class="dot"></span><div class="what"><b>確認する</b><span>開場・閉場の日時、学生の枠の数、コードを確かめます。<a href="#check">→ チェックリスト</a></span></div></li>
-    <li><span class="when">当日 開場前</span><span class="dot"></span><div class="what"><b>スタッフがログインする</b><span>学生・教員が自分のスマホでログインし、担当を決めます。管理画面の「当日」で、全員の担当がそろったか確かめます。</span></div></li>
+    <li><span class="when">1か月前</span><span class="dot"></span><div class="what"><b>イベントを作る</b><span>ブース型（学生個別相談）か単一型（職員個別相談）を選び、名前・開場と閉場の日時・相談テーマ（単一型は職員の人数も）を登録します。<a href="#s-event">→ 5-3</a></span></div></li>
+    <li><span class="when">3週間前</span><span class="dot"></span><div class="what"><b>学生スタッフの枠・職員相談の紹介を登録する</b><span>ブース型では学生の枠を登録し、単一型では職員相談の紹介文を直します。<a href="#s-slots">→ 5-4・5-5</a></span></div></li>
+    <li><span class="when">2週間前</span><span class="dot"></span><div class="what"><b>ポスターを作る</b><span>「コード」タブの来場者用 QR（画像保存可）・URL・7桁の入場コードを、ポスターの担当者に渡します。<a href="#s-codes">→ 5-6</a></span></div></li>
+    <li><span class="when">1週間前</span><span class="dot"></span><div class="what"><b>スタッフに QR・コードと使い方を渡す</b><span>学生には「自分の枠の QR または8桁コード」、職員相談の受付担当には「受付用の QR または8桁コード」を伝え、第6章を配ります。<b>スタッフ用 QR はポスターに載せません。</b></span></div></li>
+    <li><span class="when">前日</span><span class="dot"></span><div class="what"><b>確認する</b><span>開場・閉場の日時、学生の枠の数や職員の人数、QR・コードを確かめます。<a href="#check">→ チェックリスト</a></span></div></li>
+    <li><span class="when">当日 開場前</span><span class="dot"></span><div class="what"><b>スタッフがログインする</b><span>学生は自分のスマホで、職員相談は受付の1台で QR を読むかコードを入れてログインします。管理画面の「今日」で、担当がそろったか確かめます。</span></div></li>
     <li><span class="when">開場時刻</span><span class="dot"></span><div class="what"><b>自動で受付が始まる</b><span>何も押さなくても始まります。早めたいときだけ <span class="btnname">いま開場する</span> を押します。</span></div></li>
-    <li><span class="when">開場中</span><span class="dot"></span><div class="what"><b>見守る</b><span>管理画面の「当日」で、列の様子と注意のお知らせを見ます。困ったら第9章へ。</span></div></li>
+    <li><span class="when">開場中</span><span class="dot"></span><div class="what"><b>見守る</b><span>管理画面の「今日」で、列の様子と注意のお知らせを見ます。職員の人数が変わったら受付画面で調整します。困ったら第9章へ。</span></div></li>
     <li><span class="when">閉場時刻</span><span class="dot"></span><div class="what"><b>自動で受付が終わる</b><span>残っている整理券は無効になり、相談メモは消えます。</span></div></li>
-    <li><span class="when">閉場の1時間後</span><span class="dot"></span><div class="what"><b>データが自動で消える</b><span>統計（人数・待ち時間など）だけが残ります。「統計」のタブで見られます。<a href="#s-stats">→ 5-8</a></span></div></li>
+    <li><span class="when">閉場の1時間後</span><span class="dot"></span><div class="what"><b>データが自動で消える</b><span>統計（人数・待ち時間など）だけが残ります。「統計」で見られます。<a href="#s-stats">→ 5-8</a></span></div></li>
   </ol>
 </section>
 
@@ -492,10 +494,10 @@ html { scroll-behavior: smooth; }
       <div class="pc" data-url="oc-ticket-2027.web.app/admin" style="width:330px">
         <span class="a-eye">管理者 · ADMIN</span>
         <span class="a-t1">管理者ログイン</span>
-        <span style="font-weight:600;font-size:11.5px">ID（メールアドレス）</span>
-        <div class="a-in" style="position:relative">example@gmail.com<span class="pin" style="right:-12px;top:-4px">1</span></div>
+        <span style="font-weight:600;font-size:11.5px">運営ID</span>
+        <div class="a-in" style="position:relative">example_id<span class="pin" style="right:-12px;top:-4px">1</span></div>
         <span style="font-weight:600;font-size:11.5px">パスワード</span>
-        <div class="a-in" style="position:relative">●●●●●●●●●●●●<span class="pin" style="right:-12px;top:-4px">2</span></div>
+        <div class="a-in" style="position:relative">●●●●●●●●●●●●●●●<span class="pin" style="right:-12px;top:-4px">2</span></div>
         <div class="a-btn" style="position:relative">ログイン<span class="pin" style="right:-12px;top:-4px">3</span></div>
       </div>
       <p class="caption">ログインの画面</p>
@@ -503,20 +505,20 @@ html { scroll-behavior: smooth; }
     <div class="stack">
       <ol class="steps">
         <li><div><b>ブラウザで管理者の入口を開きます</b><p class="url mono small">https://oc-ticket-2027.web.app/admin</p></div></li>
-        <li><div><p><span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">1</span> に <b>ID（メールアドレス）</b>、<span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">2</span> に <b>パスワード</b>を入れます。パスワードは ● で隠れて表示されます。</p></div></li>
+        <li><div><p><span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">1</span> に <b>運営ID</b>、<span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">2</span> に <b>パスワード</b>を入れます。パスワードは ● で隠れて表示されます。</p></div></li>
         <li><div><p><span class="pinno" style="display:inline-grid;vertical-align:middle;margin:0">3</span> <span class="btnname dark">ログイン</span> を押します。</p></div></li>
       </ol>
-      <div class="box note"><span class="ic">i</span><div><b>はじめてログインしたとき</b><p>「初回設定」という画面が出ます。技術担当者から受け取った<b>仮のパスワード</b>から、<b>自分で決めたパスワード（12文字以上）</b>に変えてください。「新しいパスワード」と「もう一度」に同じものを入れ、<span class="btnname dark">パスワードを変える</span> を押します。</p></div></div>
+      <div class="box note"><span class="ic">i</span><div><b>はじめてログインしたとき</b><p>仮パスワードの間は、パスワード変更の画面が出ます。受け取った<b>仮パスワード</b>から、<b>自分で決めたパスワード（15文字以上）</b>に変えてください。</p></div></div>
     </div>
   </div>
-  <div class="box warn"><span class="ic">!</span><div><b>30分さわらないと、自動でログアウトします</b><p>安全のためです。また画面が「管理者ログイン」に戻ったら、もう一度ログインしてください。作業中の内容が消えることがあるので、入力の途中で長く席を離れないでください。</p></div></div>
-  <div class="box note"><span class="ic">i</span><div><b>「認証アプリの6桁のコード」と出たら</b><p>以前の設定が残っているアカウントです。スマホの認証アプリに出ている6桁の数字を入れます。わからなければ技術担当者に連絡してください。</p></div></div>
+  <div class="box warn"><span class="ic">!</span><div><b>ログインは8時間で切れます（タブを閉じてもログアウト）</b><p>安全のためです。延長はありません。また「管理者ログイン」に戻ったら、もう一度ログインしてください。</p></div></div>
+  <div class="box note"><span class="ic">i</span><div><b>アカウントのロール（3段階）</b><p>運営アカウントには <b>システム管理者</b>（レベル3）・<b>運営責任者</b>（レベル2）・<b>担当者</b>（レベル1）の3種類があります。アカウントの作成・再発行・利用停止は「システム管理者」（全ロール）と「運営責任者」（担当者のみ）が行えます。</p></div></div>
 
   <!-- 5-2 -->
   <h3>5-2　管理画面の見方</h3>
   <p>ログインすると、次のような画面になります。上のほうで<b>どのイベントを見るか</b>を選び、その下の<b>5つのタブ</b>で、作業を切り替えます。</p>
   <div class="pc" data-url="oc-ticket-2027.web.app/admin">
-    <div class="a-between"><span class="a-eye">管理者 · ADMIN</span><span class="a-sm">example@gmail.com　<u>ログアウト</u></span></div>
+    <div class="a-between"><span class="a-eye">管理者 · ADMIN</span><span class="a-sm">example_id（運営責任者）　<u>ログアウト</u></span></div>
     <div class="a-row" style="flex-wrap:wrap;position:relative">
       <span style="font-weight:600;font-size:11.5px">イベント</span>
       <span class="a-sel">2027年3月 オープンキャンパス（2027-03-20・開場前） ▾</span>
@@ -531,15 +533,15 @@ html { scroll-behavior: smooth; }
   </div>
   <ul class="legend">
     <li><span class="pinno">1</span><div><b>イベントの選択</b>　▾ を押すと、これまでに作ったイベントが一覧で出ます。作業したいイベントを選びます。名前の後ろの（　）には、日付と状態（開場前・開場中・閉場・削除済み）が出ます。</div></li>
-    <li><span class="pinno">2</span><div><b>5つのタブ</b>　押すと下の内容が切り替わります。</div></li>
+    <li><span class="pinno">2</span><div><b>タブの切り替え</b>　「事前の準備」では、イベントの種類に合わせて「学生の枠」「職員相談の紹介」「コード」が並びます。</div></li>
   </ul>
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th>タブ</th><th>何をするところ</th><th>主に使う時期</th></tr></thead>
     <tbody>
       <tr><td>当日</td><td>受付の様子を見る・開場／閉場・一時停止・トラブル対応</td><td>当日</td></tr>
-      <tr><td>イベント設定</td><td>名前・日時・相談時間・相談テーマを決める</td><td>準備</td></tr>
-      <tr><td>コード</td><td>入場コード・スタッフコードを見る・作り直す</td><td>準備・当日</td></tr>
-      <tr><td>枠</td><td>学生スタッフの登録・教員相談の紹介文</td><td>準備</td></tr>
+      <tr><td>イベント設定</td><td>名前・日時・相談時間・職員の人数（単一型）・相談テーマを決める</td><td>準備</td></tr>
+      <tr><td>コード</td><td>来場者用・スタッフログイン用の QR と URL・コードを表示・保存・作り直す</td><td>準備・当日</td></tr>
+      <tr><td>学生の枠 / 職員相談の紹介</td><td>ブース型は学生スタッフの登録、単一型は職員相談の紹介文</td><td>準備</td></tr>
       <tr><td>統計</td><td>来場の数・待ち時間などの集計を見る</td><td>終わったあと</td></tr>
     </tbody>
   </table></div>
@@ -548,22 +550,23 @@ html { scroll-behavior: smooth; }
   <h3 id="s-event">5-3　イベントを作る</h3>
   <ol class="steps">
     <li><div><p>画面上の <span class="btnname">新しいイベントを作る</span> を押します。</p></div></li>
-    <li><div><p>次の表のとおりに入力します。</p></div></li>
-    <li><div><p>いちばん下の <span class="btnname dark">作成する</span> を押します。</p><p>作ると、<b>入場コード・スタッフコード・教員相談の枠</b>が自動でできあがります。学生の枠は、次の 5-4 で登録します。</p></div></li>
+    <li><div><p>次の表のとおりに入力します。<b>種類</b>は作成後に変えられません。</p></div></li>
+    <li><div><p>いちばん下の <span class="btnname dark">作成する</span> を押します。</p><p><b>ブース型（学生個別相談）</b>は入場コードだけができあがり、学生枠は 5-4 で登録します。<b>単一型（職員個別相談）</b>は入場コード・受付のスタッフコード・職員相談の枠が自動でできあがります。</p></div></li>
   </ol>
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th>入力する欄</th><th>書くこと</th><th>記入例</th></tr></thead>
     <tbody>
-      <tr><td>名前</td><td>管理画面で見分けるための名前（60文字まで）。来場者には見えません。</td><td>2027年3月 オープンキャンパス</td></tr>
+      <tr><td>種類</td><td><b>ブース型（学生個別相談）</b>か<b>単一型（職員個別相談）</b>。単一型は職員が端末を持たず、受付の1台で全員分を管理します。</td><td>単一型（職員個別相談）</td></tr>
+      <tr><td>名前</td><td>管理画面で見分けるための名前（60文字まで）。来場者には見えません。</td><td>2027年3月 職員個別相談</td></tr>
       <tr><td>開場（JST）</td><td>受付を始める日時。この時刻になると自動で始まります。JST は日本時間のことです。</td><td>2027/03/20 10:00</td></tr>
       <tr><td>閉場（JST）</td><td>受付を終える日時。この時刻になると自動で終わります。</td><td>2027/03/20 15:30</td></tr>
       <tr><td>1組の相談時間（分）</td><td>1組あたりの相談のおおよその時間。待ち時間の目安を出すのに使います（1〜60分）。</td><td>10</td></tr>
       <tr><td>不在から復帰できる時間（分）</td><td>呼んでも来なかった人が、何分以内なら列に戻れるか（1〜60分）。</td><td>10</td></tr>
+      <tr><td>職員の人数（単一型のみ）</td><td>同時に相談できる組数（1〜20人、最初は4人）。待ち時間の目安にも使います。当日も受付画面から変えられます。</td><td>4</td></tr>
       <tr><td>相談テーマ</td><td>来場者が選べる「聞きたいテーマ」。<b>1行に1つ</b>書きます（20個まで、1つ20文字まで）。最初から6つ入っています。</td><td>入試・選抜方法<br>学部・学科の学び<br>学生生活<br>就職・資格<br>費用・奨学金<br>その他</td></tr>
     </tbody>
   </table></div>
-  <div class="box warn"><span class="ic">!</span><div><b>日時の入力で気をつけること</b><p>開場から閉場までは<b>24時間以内</b>にしてください。閉場は<b>今より後</b>の日時にしてください。年や日付を打ち間違えると「作成する」が押せないか、エラーが出ます。そのときは年・月・日をもう一度見直してください。</p></div></div>
-  <div class="box tip"><span class="ic">★</span><div><b>あとから直すとき</b><p>「イベント設定」のタブで同じ欄を直し、<span class="btnname dark">保存する</span> を押します。閉場したあとは直せません。</p></div></div>
+  <div class="box tip"><span class="ic">★</span><div><b>あとから直すとき</b><p>「イベント設定」のタブで同じ欄を直し、<span class="btnname dark">保存する</span> を押します。閉場後でも削除前であれば直せます（削除後は名前だけ）。種類は変えられません。</p></div></div>
 
   <!-- 5-4 -->
   <h3 id="s-slots">5-4　学生スタッフの枠を登録する</h3>
@@ -624,30 +627,30 @@ html { scroll-behavior: smooth; }
   <div class="box note"><span class="ic">i</span><div><b>エラーが出たら</b><p>「3行目（nickname）: …」のように、<b>何行目のどの欄がおかしいか</b>が表示されます。1行でも誤りがあると、<b>1件も取り込まれません</b>。直してから、もう一度取り込んでください。1回に取り込めるのは50行までです。</p><p>すでに登録した枠をまとめて直したいときは、<span class="btnname">今の枠を書き出す</span> を押すと、今の内容（id 付き）が欄に出ます。それをコピーして Excel で直し、取り込み直すと上書きされます。</p></div></div>
 
   <!-- 5-5 -->
-  <h3>5-5　教員相談の紹介文を直す</h3>
-  <p>「枠」のタブのいちばん下に「教員相談の紹介」があります。来場者が「教員相談」を選んだときに見る文章です。</p>
+  <h3>5-5　職員相談の紹介文を直す</h3>
+  <p>単一型（職員個別相談）のイベントでは、「事前の準備」の「職員相談の紹介」から文章を直せます。来場者が「職員相談」を選んだときに見る文章です。</p>
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th>欄</th><th>書くこと</th></tr></thead>
     <tbody>
-      <tr><td>表示名</td><td>来場者に見える名前（40文字まで）。例：教員による個別相談</td></tr>
+      <tr><td>表示名</td><td>来場者に見える名前（40文字まで）。例：職員による個別相談</td></tr>
       <tr><td>相談できる分野</td><td>1行に1つ、10個まで。例：カリキュラム／入試の基準／卒業後の進路</td></tr>
       <tr><td>説明</td><td>紹介の文章（400字まで）</td></tr>
     </tbody>
   </table></div>
-  <p>書き終わったら <span class="btnname dark">保存する</span> を押します。教員相談は、教員一人ひとりの名前や紹介は出ません。</p>
+  <p>書き終わったら <span class="btnname dark">保存する</span> を押します。職員相談は、職員一人ひとりの名前や紹介は出ません。</p>
 
   <!-- 5-6 -->
-  <h3 id="s-codes">5-6　コードを見る・配る・作り直す</h3>
+  <h3 id="s-codes">5-6　コードと QR を見る・配る・作り直す</h3>
   <div class="fig rev">
     <div class="stack">
       <ol class="steps">
         <li><div><p>「コード」のタブを開き、<span class="btnname dark">コードを表示する</span> を押します。</p></div></li>
-        <li><div><p>右の絵のように、3種類のコードが出ます。</p>
+        <li><div><p><b>来場者用（ポスター）</b>と<b>スタッフログイン用</b>のそれぞれに、コード・URL・QR コードが出ます。</p>
           <ul class="legend">
-            <li><span class="pinno">1</span><div><b>入場コード（7桁）</b>　来場者用。<b>ポスターに印刷</b>します。</div></li>
-            <li><span class="pinno">2</span><div><b>教員のスタッフコード（8桁）</b>　教員全員に同じ番号を伝えます。</div></li>
-            <li><span class="pinno">3</span><div><b>学生枠のスタッフコード（8桁）</b>　<b>枠ごとに違います。</b>学生には<b>自分の枠の番号だけ</b>を伝えます。</div></li>
-            <li><span class="pinno">4</span><div><b>ポスターの QR に入れるアドレス</b>　<span class="btnname">コピー</span> を押すとコピーされます。メールなどに貼り付けて、ポスターの担当者に渡します。QR コードはこのアドレスから作ります。</div></li>
+            <li><span class="pinno">1</span><div><b>入場コード（7桁・来場者）</b>　<b>ポスターに印刷</b>します。URL は学生相談なら <code>/student#code=…</code>、職員相談なら <code>/office#code=…</code> です。</div></li>
+            <li><span class="pinno">2</span><div><b>受付のスタッフコード（8桁・単一型）</b>　受付の端末1台で使います。QR を読むとそのままログインします。</div></li>
+            <li><span class="pinno">3</span><div><b>学生枠のスタッフコード（8桁・ブース型）</b>　<b>枠ごとに違います。</b>学生には<b>自分の枠の QR または番号だけ</b>を伝えます。</div></li>
+            <li><span class="pinno">4</span><div><b>URL をコピー / QR を保存</b>　<span class="btnname">URL をコピー</span> でアドレスをコピー、<span class="btnname">QR を保存</span> でポスター用の PNG 画像を保存できます。下の「スタッフログインの URL」は、コードを手で入力するときの <code>/staff</code> です。</div></li>
           </ul>
         </div></li>
         <li><div><p>終わったら <u>コードを隠す</u> を押します。</p></div></li>
@@ -655,23 +658,23 @@ html { scroll-behavior: smooth; }
     </div>
     <div>
       <div class="phone" style="width:270px">
-        <span class="a-t2">コード</span>
+        <span class="a-t2">入場コードとスタッフコード</span>
+        <span style="font-weight:600;font-size:11.5px">来場者用（ポスター）</span>
         <div class="a-panel">
-          <div style="position:relative"><span>入場コード（7桁・来場者）<br><b style="font-size:20px;letter-spacing:.08em">038-4712</b></span><span class="a-btn2" style="padding:3px 8px">作り直す</span><span class="pin" style="left:-22px;top:10px">1</span></div>
-          <div style="position:relative"><span>教員のスタッフコード<br><b style="font-size:20px;letter-spacing:.08em">0384-7125</b></span><span class="a-btn2" style="padding:3px 8px">作り直す</span><span class="pin" style="left:-22px;top:10px">2</span></div>
+          <div style="position:relative"><span>入場コード（7桁）<br><b style="font-size:18px;letter-spacing:.08em">000-0000</b><br><span class="a-sm">[QR] [URL をコピー] [QR を保存]</span></span><span class="a-btn2" style="padding:3px 8px">作り直す</span><span class="pin" style="left:-22px;top:10px">1</span></div>
         </div>
-        <span style="font-weight:600;font-size:11.5px;position:relative">学生枠のスタッフコード（枠ごと）<span class="pin" style="left:-34px;top:-2px">3</span></span>
+        <span style="font-weight:600;font-size:11.5px">スタッフログイン用</span>
         <div class="a-panel">
-          <div><span>A-1 ゆい<br><b style="font-size:17px;letter-spacing:.08em">5182-9364</b></span><span class="a-btn2" style="padding:3px 8px">作り直す</span></div>
-          <div><span>A-2 ひなた<br><b style="font-size:17px;letter-spacing:.08em">6293-0475</b></span><span class="a-btn2" style="padding:3px 8px">作り直す</span></div>
+          <div style="position:relative"><span>受付のスタッフコード<br><b style="font-size:18px;letter-spacing:.08em">0000-0000</b><br><span class="a-sm">[QR] [URL をコピー] [QR を保存]</span></span><span class="a-btn2" style="padding:3px 8px">作り直す</span><span class="pin" style="left:-22px;top:10px">2</span></div>
+          <div style="position:relative"><span>学生枠（例: A-1 ゆい）<br><b style="font-size:17px;letter-spacing:.08em">0000-0000</b><br><span class="a-sm">[QR] [URL をコピー] [QR を保存]</span></span><span class="a-btn2" style="padding:3px 8px">作り直す</span><span class="pin" style="left:-22px;top:10px">3</span></div>
         </div>
-        <span style="font-weight:600;font-size:11.5px;position:relative">ポスターの QR に入れる URL<span class="pin" style="left:-34px;top:-2px">4</span></span>
-        <div class="a-row"><span class="a-memo" style="flex:1;overflow-wrap:anywhere">https://oc-ticket-2027.web.app/#code=0384712</span><span class="a-btn2" style="padding:3px 8px">コピー</span></div>
+        <span style="font-weight:600;font-size:11.5px;position:relative">スタッフログインの URL（手入力）<span class="pin" style="left:-34px;top:-2px">4</span></span>
+        <div class="a-row"><span class="a-memo" style="flex:1;overflow-wrap:anywhere">https://oc-ticket-2027.web.app/staff</span><span class="a-btn2" style="padding:3px 8px">コピー</span></div>
       </div>
-      <p class="caption">数字はすべて例です</p>
+      <p class="caption">実際の番号は管理画面に表示されます</p>
     </div>
   </div>
-  <div class="box warn"><span class="ic">!</span><div><b>コードは人に見られない場所で開いてください</b><p>コードを表示すると、「だれがいつ表示したか」が記録に残ります。スタッフコードを知っていると、だれでもスタッフの画面に入れてしまいます。学生への連絡は、本人だけに届く方法（個別のメールなど）で行ってください。</p></div></div>
+  <div class="box warn"><span class="ic">!</span><div><b>コードとスタッフ用 QR は人に見られない場所で開いてください</b><p>コードを表示すると、「だれがいつ表示したか」が記録に残ります。スタッフ用 QR は読むだけでログインできてしまうため、<b>ポスターには絶対に載せず、担当の人にだけ見せてください。</b></p></div></div>
   <h4>コードを作り直す（もしもの時）</h4>
   <p>コードが外に広まってしまったときは、そのコードの横の <span class="btnname">作り直す</span> を押すと、新しい番号に変わります。</p>
   <div class="two">
@@ -702,7 +705,7 @@ html { scroll-behavior: smooth; }
         <tbody>
           <tr><td><b>A-1 ゆい</b></td><td><span class="a-chip acc">受付中</span></td><td><span class="a-row" style="gap:4px"><span class="a-pm">−</span> 3 / 5 <span class="a-pm">＋</span></span></td><td>No.112</td><td><span class="a-sm">最終確認 11:42</span> <u>強制解除</u></td><td><span class="a-sw"></span></td></tr>
           <tr><td><b>A-2 ひなた</b></td><td><span class="a-chip ps">一時停止中</span><div class="a-sm">上限到達</div></td><td><span class="a-row" style="gap:4px"><span class="a-pm">−</span> 5 / 5 <span class="a-pm">＋</span></span></td><td>No.108</td><td><span class="a-sm" style="color:#8a5a00">最終確認 11:35</span> <u>強制解除</u></td><td><span class="a-sw"></span></td></tr>
-          <tr><td><b>教員相談</b></td><td><span class="a-chip ok">すぐ案内可</span></td><td><span class="a-row" style="gap:4px"><span class="a-pm">−</span> 0 / 40 <span class="a-pm">＋</span></span></td><td>No.110</td><td><span class="a-sm">ブース F-1 最終確認 11:43</span> <u>強制解除</u></td><td><span class="a-sw"></span></td></tr>
+          <tr><td><b>職員相談</b></td><td><span class="a-chip ok">受付中</span></td><td><span class="a-row" style="gap:4px"><span class="a-pm">−</span> 4 / 40 <span class="a-pm">＋</span></span></td><td>呼出中 2組</td><td><span class="a-sm">受付の端末で操作 最終確認 11:43</span> <u>強制解除</u></td><td><span class="a-sw"></span></td></tr>
         </tbody>
       </table>
       </div>
@@ -712,7 +715,7 @@ html { scroll-behavior: smooth; }
   <ul class="legend">
     <li><span class="pinno">1</span><div><b>開場・閉場・全体の一時停止</b>　開場前は <span class="btnname">いま開場する</span>、開場中は <span class="btnname">いま閉場する</span> が出ます。ふつうは時刻どおり自動で動くので、<b>押す必要はありません</b>。「会場全体の受付を一時停止する」のスイッチをオンにすると、すべての列で新しい整理券を止めます（並んでいる人は呼べます）。</div></li>
     <li><span class="pinno">2</span><div><b>いまの様子</b>　待っている組数や、この10分で何枚の整理券が出たかがわかります。おかしな様子があると、黄色いお知らせが出ます（第9章）。</div></li>
-    <li><span class="pinno">3</span><div><b>列ごとの状態</b>　学生の枠ごと・教員相談の様子です。<span class="a-pm" style="display:inline-grid;width:22px;height:22px">−</span> <span class="a-pm" style="display:inline-grid;width:22px;height:22px">＋</span> で上限の組数を変えられます。右端のスイッチで、その列だけ受付を止められます。<b>「最終確認」の時刻が3分以上前で、茶色の文字になっている担当</b>は、スマホの画面が閉じているかもしれません。</div></li>
+    <li><span class="pinno">3</span><div><b>列ごとの状態</b>　学生の枠ごと・職員相談の様子です。<span class="a-pm" style="display:inline-grid;width:22px;height:22px">−</span> <span class="a-pm" style="display:inline-grid;width:22px;height:22px">＋</span> で上限の組数を変えられます。右端のスイッチで、その列だけ受付を止められます。<b>「最終確認」の時刻が3分以上前で、茶色の文字になっている担当</b>は、端末の画面が閉じているかもしれません。職員相談の受付端末が使えないときは、「ブース」から本部の PC で受付を引き継げます。</div></li>
   </ul>
 
   <h4>状態の表示の意味</h4>
@@ -722,7 +725,7 @@ html { scroll-behavior: smooth; }
       <tr><td><span class="a-chip ok" style="font-size:14px">すぐ案内可</span></td><td>待っている人がおらず、すぐ相談できる</td></tr>
       <tr><td><span class="a-chip acc" style="font-size:14px">受付中</span></td><td>待っている人がいるが、まだ並べる</td></tr>
       <tr><td><span class="a-chip ps" style="font-size:14px">一時停止中</span></td><td>新しい受付を止めている。理由が下に小さく出る（全体停止／上限到達／担当の停止）</td></tr>
-      <tr><td><span class="a-chip pill" style="font-size:14px">準備中</span></td><td>担当のスタッフがまだログインしていない（教員相談はブースにだれもいない）</td></tr>
+      <tr><td><span class="a-chip pill" style="font-size:14px">準備中</span></td><td>担当のスタッフがまだログインしていない（職員相談は受付の端末も本部の PC もまだ受け持っていない）</td></tr>
     </tbody>
   </table></div>
 
@@ -742,7 +745,7 @@ html { scroll-behavior: smooth; }
       <tr><td>完了</td><td>相談が終わった数</td></tr>
       <tr><td>キャンセル</td><td>来場者が自分で取り消した数</td></tr>
       <tr><td>無効</td><td>不在のまま時間が過ぎた、または閉場で使えなくなった数</td></tr>
-      <tr><td>平均の待ち・平均の相談</td><td>1組あたりの平均の分数</td></tr>
+      <tr><td>平均の待ち・平均の相談</td><td>1組あたりの平均の分数（職員個別相談の単一型は相談の終わりを記録しないため、平均の相談は「—」になります）</td></tr>
       <tr><td>学年 × テーマ</td><td>どの学年の人が、どのテーマを聞きたかったかの表</td></tr>
       <tr><td>時間帯別の発券数</td><td>何時台に何枚出たかの棒グラフ。混む時間がわかります</td></tr>
     </tbody>
@@ -752,12 +755,12 @@ html { scroll-behavior: smooth; }
 
 <!-- ===================== 第6章 ===================== -->
 <section class="ch" id="ch6">
-  <div class="ch-head"><span class="ch-no">第6章</span><h2>スタッフ画面の使い方</h2><span class="who s">学生スタッフ・教員</span></div>
-  <p>学生スタッフと教員が、当日に自分のスマホで使う画面です。職員の方も、質問に答えられるよう一度目を通してください。</p>
+  <div class="ch-head"><span class="ch-no">第6章</span><h2>スタッフ画面の使い方</h2><span class="who s">学生スタッフ・受付担当</span></div>
+  <p>学生スタッフ（ブース型）と、職員個別相談の受付担当（単一型）が使う画面です。職員の方も、質問に答えられるよう一度目を通してください。</p>
 
   <div class="cut">
-    <h3 style="margin:0">相談スタッフ用　かんたん手順</h3>
-    <div class="box note"><span class="ic">i</span><div><b>用意するもの</b><p>① 充電した自分のスマホ　② 自分のスタッフコード（8桁。職員から受け取ります）</p><p>入口：<b class="mono">https://oc-ticket-2027.web.app/staff</b></p></div></div>
+    <h3 style="margin:0">相談スタッフ・受付担当用　かんたん手順</h3>
+    <div class="box note"><span class="ic">i</span><div><b>用意するもの</b><p>① 充電した端末（学生は自分のスマホ、職員相談は受付の1台）　② スタッフログイン用 QR またはスタッフコード（8桁）</p><p>手入力の入口：<b class="mono">https://oc-ticket-2027.web.app/staff</b>（QR を読むと自動でログインします）</p></div></div>
 
     <h4>はじめに：ログインと担当の設定</h4>
     <div class="phones">
@@ -766,11 +769,11 @@ html { scroll-behavior: smooth; }
           <span class="a-eye">スタッフ · STAFF</span>
           <span class="a-t1">ログイン</span>
           <span style="font-weight:600;font-size:11.5px">スタッフコード（8桁）</span>
-          <span class="a-sm">学生スタッフは自分の枠のコード、教員スタッフは教員用のコードを入れてください。</span>
-          <div class="a-code" style="position:relative">5182-9364<span class="pin" style="right:-12px;top:-10px">1</span></div>
+          <span class="a-sm">学生スタッフは自分の枠のコード、職員相談の受付は受付用のコードを入れてください。</span>
+          <div class="a-code" style="position:relative">0000-0000<span class="pin" style="right:-12px;top:-10px">1</span></div>
           <div class="a-btn" style="position:relative">ログインする<span class="pin" style="right:-12px;top:-10px">2</span></div>
         </div>
-        <p class="caption">① コードを入れて ② 押す</p>
+        <p class="caption">QR を読めば自動、手入力なら ①→②</p>
       </div>
       <div>
         <div class="phone">
@@ -779,22 +782,20 @@ html { scroll-behavior: smooth; }
           <span class="a-sm">このスタッフコードで担当できる枠です。1つの枠は1台の端末だけが担当できます。</span>
           <div class="a-card"><span class="a-eye">学生相談 A-1</span><span class="a-t2">ゆい · 国際学部 4年</span><div class="a-btn" style="position:relative">この枠を担当して受付を始める<span class="pin" style="right:-12px;top:-10px">3</span></div></div>
         </div>
-        <p class="caption">学生：③ を押す</p>
+        <p class="caption">学生：空いていれば自動で担当</p>
       </div>
       <div>
         <div class="phone">
-          <span class="a-eye">スタッフ · STAFF</span>
-          <span class="a-t1">座っているブース</span>
-          <span class="a-sm">教員相談は全学で一つの列です。ブースを設定すると、そのブースに次の方をお呼びできます。</span>
-          <span style="font-weight:600;font-size:11.5px">ブース番号（例: F-2）</span>
-          <div class="a-in" style="position:relative;color:#232121">F-2<span class="pin" style="right:-12px;top:-10px">3</span></div>
-          <div class="a-btn">このブースで始める</div>
+          <span class="a-eye">受付 · RECEPTION</span>
+          <span class="a-t1">職員個別相談の受付</span>
+          <span class="a-sm">受付は1台の端末で操作します。職員の人数（既定4人）だけ同時に呼べます。</span>
+          <div class="a-btn" style="position:relative">この端末で受付を始める<span class="pin" style="right:-12px;top:-10px">3</span></div>
         </div>
-        <p class="caption">教員：③ ブースを入れて押す</p>
+        <p class="caption">職員相談：1台目なら自動で開始</p>
       </div>
     </div>
 
-    <h4>相談の流れ（くり返し）</h4>
+    <h4>相談の流れ（学生スタッフ・ブース型）</h4>
     <p>画面のいちばん下に、<b>いま押すべきボタンが1つだけ大きく</b>出ます。それを順に押していけば大丈夫です。</p>
     <div class="phones">
       <div>
@@ -832,27 +833,37 @@ html { scroll-behavior: smooth; }
       <li><div><p>来場者が来たら、整理券の番号を見せてもらって確かめ、<span class="btnname dark">相談を始める</span> を押します。相談の時間が数えられます（目安の1.5倍、10分なら15分を過ぎると文字の色が変わります）。</p></div></li>
       <li><div><p>相談が終わったら <span class="btnname dark">相談を終える</span> を押します。①に戻って、次の方を呼びます。</p></div></li>
     </ol>
+
+    <h4>相談の流れ（職員個別相談の受付・単一型）</h4>
+    <p>職員は端末を持たず、<b>受付の1台</b>で全員分を操作します。ブース分けはなく、列は1つです。</p>
+    <ol class="steps">
+      <li><div><p><span class="btnname dark">次の方を呼ぶ</span> を押します。<b>職員の人数（1〜20人、既定4人）まで続けて呼べます。</b></p></div></li>
+      <li><div><p>来場者が受付に来たら <span class="btnname dark">相談開始</span> を押します。その時点で整理券は<b>対応終了</b>になり、次の枠が空きます（相談の終わりの操作はありません）。</p></div></li>
+      <li><div><p>3分たっても来ないときは口頭でも呼び、それでも来なければ <span class="btnname">来ないので保留</span> を押します。期限内にお越しになったら <span class="btnname">列に戻す</span> で番号順に戻せます。</p></div></li>
+      <li><div><p>当日、対応する職員の人数が変わったら、画面下の「<b>職員の人数</b>」の <b>−</b> <b>＋</b> で変えられます。同時に呼べる組数と待ち時間の目安にすぐ反映されます。</p></div></li>
+    </ol>
+
     <ul class="legend">
-      <li><span class="pinno">A</span><div><b>問診メモを読む</b>　「お待ちの方」の行を押すと、その方の「聞きたいこと」が開きます。相談の前に読んで、資料を準備できます。</div></li>
-      <li><span class="pinno">B</span><div><b>呼んでも来ないとき</b>　3分たっても来なければ、まず声に出して番号を呼んでください。それでも来なければ <span class="btnname">不在</span> を押します。その方は「不在」の行に移り、決められた時間（ふつう15分）のうちに来れば、<span class="btnname">復帰</span> を押して列の番号順の位置に戻せます。</div></li>
+      <li><span class="pinno">A</span><div><b>問診メモを読む</b>　「お待ちの方」の行や呼出中の表示から、その方の「聞きたいこと」を読めます。相談の前に資料を準備できます。</div></li>
+      <li><span class="pinno">B</span><div><b>呼んでも来ないとき</b>　3分たっても来なければ、まず声に出して番号を呼んでください。それでも来なければ保留（不在）にします。期限内（ふつう15分）のうちに来れば、列の番号順の位置に戻せます。</div></li>
     </ul>
 
     <div class="fig">
       <div class="phone" style="width:250px">
         <div style="flex:1;min-height:40px"></div>
-        <div class="a-bar"><div class="a-undo">No.104 の相談を終えます（3秒）<b>↺ 取り消す</b><i></i></div></div>
+        <div class="a-bar"><div class="a-undo">No.104 を対応終了にしました<b>↺ 取り消す</b><i></i></div></div>
       </div>
-      <div class="box tip"><span class="ic">★</span><div><b>まちがえて押したときは「取り消す」</b><p>「相談を終える」と「不在」は、押してから<b>5秒間だけ取り消せます</b>。画面の下に黒い帯が出ている間に <span class="btnname">取り消す</span> を押せば、元に戻ります。</p></div></div>
+      <div class="box tip"><span class="ic">★</span><div><b>まちがえて押したときは「取り消す」</b><p>「相談を終える」「相談開始」（受付方式）「不在」「来ないので保留」は、押してから<b>5秒間だけ取り消せます</b>。画面の下に黒い帯が出ている間に <span class="btnname">取り消す</span> を押せば、元に戻ります。</p></div></div>
     </div>
 
-    <h4>休憩・交代するとき</h4>
+    <h4>休憩・交代・別のイベントへ切り替えるとき</h4>
     <div class="two">
-      <div class="box note"><span class="ic">i</span><div><b>新しい受付を止める</b><p>画面上の「新しい受付を一時停止する」のスイッチをオンにします。<b>並んでいる方はそのまま呼べます。</b>全員の相談を終えてから休憩に入れます。戻ったらスイッチをオフにします。</p></div></div>
-      <div class="box note"><span class="ic">i</span><div><b>列の上限を変える</b><p>「列の上限」の <b>－</b> <b>＋</b> で、並べる組数を変えられます。いっぱいになると自動で受付が止まり、減ればまた始まります。</p></div></div>
-      <div class="box note"><span class="ic">i</span><div><b>担当を交代する</b><p>対応中の方がいないときに、画面下の <u>担当を外れる（列は残ります）</u> を押します。交代の人が自分のスマホで<b>同じスタッフコード</b>を入れてログインします。</p></div></div>
-      <div class="box warn"><span class="ic">!</span><div><b>1つの枠は1台のスマホだけ</b><p>ほかのスマホが担当中だと「ほかの端末が担当中」と出て始められません。前のスマホで「担当を外れる」を押すか、職員に「強制解除」を頼んでください。</p></div></div>
+      <div class="box note"><span class="ic">i</span><div><b>新しい受付を止める</b><p>画面上の「新しい受付を一時停止する」のスイッチをオンにします。<b>並んでいる方はそのまま呼べます。</b>全員を終えてから休憩に入れます。</p></div></div>
+      <div class="box note"><span class="ic">i</span><div><b>列の上限を変える</b><p>「列の上限」や「待ちの上限」の <b>−</b> <b>＋</b> で、並べる組数を変えられます。いっぱいになると自動で受付が止まり、減ればまた始まります。</p></div></div>
+      <div class="box note"><span class="ic">i</span><div><b>担当を交代する</b><p>対応中・呼出中の方がいないときに、<u>担当を外れる</u> または <u>この端末での受付をやめる</u> を押します。交代の端末で同じ QR を読むかコードを入れます。</p></div></div>
+      <div class="box warn"><span class="ic">!</span><div><b>1つの担当は1台の端末だけ</b><p>ほかの端末が担当中（または受付中）だと始められません。前の端末でやめるか、職員に「強制解除」を頼んでください。<b>担当を持ったまま別のイベントのスタッフ QR を読むとエラーになるため、先に担当を外れてください。</b></p></div></div>
     </div>
-    <div class="box warn"><span class="ic">!</span><div><b>コードを何度もまちがえると</b><p>「しばらく時間をおいてから、もう一度お試しください（あと ○分）」と出て、入力できなくなります。表示の時間が過ぎるのを待ってから、正しいコードを入れてください。</p></div></div>
+    <div class="box warn"><span class="ic">!</span><div><b>コードを何度もまちがえると</b><p>「しばらく時間をおいてから、もう一度お試しください（あと ○分）」と出ます。ただし、正しいコードであれば入れることがあります。</p></div></div>
     <p class="small soft">困ったときの連絡先（職員）：<span class="blank">&nbsp;</span></p>
   </div>
 </section>
@@ -867,7 +878,7 @@ html { scroll-behavior: smooth; }
         <span class="a-eye">明治学院大学</span>
         <span class="a-t1">個別相談</span>
         <span class="a-sm">整理券を受け取って、順番をお待ちいただけます。</span>
-        <div class="a-code">038-4712</div>
+        <div class="a-code">000-0000</div>
         <span class="a-sm">会場のポスターにある7桁をご入力ください。QRコードを読み取った方は入力不要です。</span>
         <div class="a-btn">入場する</div>
       </div>
@@ -876,12 +887,12 @@ html { scroll-behavior: smooth; }
     <div>
       <div class="phone">
         <span class="a-t1">相談を<span style="background:linear-gradient(transparent 55%,#e6e67a 55%)">えらぶ</span></span>
-        <div class="a-seg"><span class="sel">学生相談<br>4名が受付中</span><span>教員相談<br>待ち 6組</span></div>
+        <div class="a-seg"><span class="sel">学生相談<br>4名が受付中</span><span>職員相談<br>待ち 6組</span></div>
         <div class="a-row" style="flex-wrap:wrap;gap:4px"><span class="a-chip on">すべて</span><span class="a-chip pill">#留学</span><span class="a-chip pill">#一人暮らし</span></div>
         <div class="a-card"><div class="a-row"><span class="a-av">ゆ</span><div style="flex:1"><div class="a-between"><span class="a-eye">学生相談 A-1</span><span class="a-chip acc">受付中</span></div><b>ゆい · 国際学部 4年</b><div class="a-sm">あと 2組 · およそ 15分</div></div></div></div>
         <div class="a-card"><div class="a-row"><span class="a-av">ひ</span><div style="flex:1"><div class="a-between"><span class="a-eye">学生相談 A-2</span><span class="a-chip ok">すぐ案内可</span></div><b>ひなた · 心理学部 2年</b><div class="a-sm">待ちなし · まもなく</div></div></div></div>
       </div>
-      <p class="caption"><b>2. えらぶ</b>　学生か教員かを選ぶ</p>
+      <p class="caption"><b>2. えらぶ</b>　相談先を選ぶ（種類別の URL で開きます）</p>
     </div>
     <div>
       <div class="phone">
@@ -935,8 +946,9 @@ html { scroll-behavior: smooth; }
     <thead><tr><th>聞かれたこと</th><th>答え方の例</th></tr></thead>
     <tbody>
       <tr><td>QR を読んでも数字を入れろと出る</td><td>「ポスターに書いてある7桁の数字を入れてください」</td></tr>
-      <tr><td>もう1枚取りたい</td><td>「整理券はお一人1枚までです。いまの整理券をキャンセルすると、ほかの相談を選べます」</td></tr>
+      <tr><td>学生相談と職員相談の両方を取りたい</td><td>「それぞれ別の整理券として1枚ずつ同時に持てます。もう一方の QR を読み取って取ってください」</td></tr>
       <tr><td>呼ばれたか心配</td><td>「画面を開いたままにしておけば、順番が来ると画面いっぱいに出ます。スマホをロックすると届きません」</td></tr>
+      <tr><td>職員相談はどこへ行けばよい？</td><td>「呼ばれたら『職員相談の受付』へお越しください。受付が済むと画面に『受付が済みました』と出て、職員がご案内します」</td></tr>
       <tr><td>呼ばれたのに間に合わなかった</td><td>「呼ばれてから15分以内なら、ブースのスタッフに声をかければ列に戻してもらえ、番号の順に呼ばれます」（時間は設定によります）</td></tr>
       <tr><td>名前や学校名を書くの？</td><td>「書かなくて大丈夫です。番号だけで区別しています」</td></tr>
       <tr><td>画面がずっと「まもなく受付を始めます」</td><td>開場時刻の前です。開場時刻になれば自動で始まります。</td></tr>
@@ -980,7 +992,7 @@ html { scroll-behavior: smooth; }
       <text x="430" y="24" text-anchor="middle" font-size="14" fill="var(--ink-soft)">閉場の時刻になると、終わっていない整理券はすべて「無効」になります</text>
     </svg>
   </div>
-  <div class="box note"><span class="ic">i</span><div><b>整理券の番号</b><p>番号は <b>101</b> から順に、会場全体で通し番号になります。学生の列でも教員の列でも、番号が重なることはありません。</p></div></div>
+  <div class="box note"><span class="ic">i</span><div><b>整理券の番号と、職員相談の動き</b><p>番号はイベントごとに <b>101</b> から順に振られます。職員個別相談（単一型）では「相談中」はなく、受付で「相談開始」を押すとそのまま<b>対応終了</b>（来場者の画面は「受付が済みました」）になります。</p></div></div>
 </section>
 
 <!-- ===================== 第9章 ===================== -->
@@ -989,10 +1001,10 @@ html { scroll-behavior: smooth; }
   <p>よくある困りごとと、その対応です。質問の行を押すと、答えが開きます。</p>
   <div class="faq">
     <details open><summary>管理画面にログインできない</summary><div class="ans">
-      <p>「ID かパスワードが違います。」と出たら、次を確かめてください。</p>
-      <ul><li>メールアドレスの打ち間違い（全角・半角、余分な空白）</li><li>パスワードの大文字・小文字（キーボードの <span class="key">Caps Lock</span> が点いていないか）</li></ul>
-      <p>「試行回数が多すぎます。」と出たら、しばらく（30分ほど）待ってから試してください。</p>
-      <p><b>パスワードを忘れたとき</b>は、画面からは直せません。技術担当者に連絡して、仮パスワードを出し直してもらってください。</p>
+      <p>「運営ID かパスワードが違います。」と出たら、次を確かめてください。</p>
+      <ul><li>運営IDの打ち間違い（全角・半角、余分な空白）</li><li>パスワードの大文字・小文字（キーボードの <span class="key">Caps Lock</span> が点いていないか）</li></ul>
+      <p>「試行回数が多すぎます。」と出たら、しばらく待ってから試してください。</p>
+      <p><b>パスワードを忘れたとき</b>は、「システム管理者」または「運営責任者」（対象は担当者のみ）に仮パスワードを出し直してもらってください。</p>
     </div></details>
     <details><summary>学生のスマホの電池が切れた・こわれた</summary><div class="ans">
       <ol class="steps">
@@ -1014,7 +1026,7 @@ html { scroll-behavior: smooth; }
     </div></details>
     <details><summary>「入場コード／スタッフコードの入力の失敗が増えています」と出た</summary><div class="ans">
       <p>入場コードの失敗：ポスターの数字が読みにくい、まちがって印刷されている、などが考えられます。ポスターを確かめてください。</p>
-      <p>スタッフコードの失敗：伝えた番号がまちがっていないか、学生・教員に確かめてください。だれかが番号を当てずっぽうで試している可能性もあります。心配なときはスタッフコードを作り直してください。</p>
+      <p>スタッフコードの失敗：伝えた番号がまちがっていないか、学生スタッフ・受付担当に確かめてください。だれかが番号を当てずっぽうで試している可能性もあります。心配なときはスタッフコードを作り直してください。</p>
     </div></details>
     <details><summary>来場者が「呼ばれていないのに、もう番が過ぎていた」と言う</summary><div class="ans">
       <p>スマホを閉じていたりロックしていたりすると、呼び出しは届きません。呼ばれてから決められた時間（ふつう15分）のうちなら、担当のスタッフが <span class="btnname">復帰</span> を押して列の番号順の位置に戻せます。時間を過ぎていたら、整理券を取り直してもらってください。</p>
@@ -1027,10 +1039,10 @@ html { scroll-behavior: smooth; }
       <p>「イベント設定」の開場の日時が正しいか確かめてください（年・月・午前午後）。早く始めたいときは、「当日」のタブの <span class="btnname dark">いま開場する</span> を押します。</p>
     </div></details>
     <details><summary>閉場を間違えて押してしまった</summary><div class="ans">
-      <p>閉場は<b>元に戻せません</b>。残っていた整理券も使えなくなっています。その日のうちに受付を続ける必要があるときは、技術担当者に相談のうえ、新しいイベントを作り直すことになります（来場者は整理券を取り直します）。</p>
+      <p>閉場から1時間以内であれば、ダッシュボードの「もう一度開場する」から再開できます。ただし、閉場で無効になった整理券と消えた問診メモは戻らないため、来場者は整理券を取り直します。1時間を過ぎた場合は、新しいイベントを作り直してください。</p>
     </div></details>
     <details><summary>いきなり「管理者ログイン」の画面に戻った</summary><div class="ans">
-      <p>30分さわらなかったので、自動でログアウトしました。もう一度ログインしてください。故障ではありません。</p>
+      <p>ログインの有効期間（8時間）が過ぎたか、タブを閉じました。もう一度ログインしてください。故障ではありません。</p>
     </div></details>
     <details><summary>画面がおかしい・動かない（どの画面でも）</summary><div class="ans">
       <p>まず、ページを<b>読み込み直して</b>ください。パソコンは <span class="key">F5</span> キー（Mac は <span class="key">⌘</span> ＋ <span class="key">R</span>）、スマホは画面を下に引っぱるか、アドレスの横の ↻ を押します。整理券やスタッフの担当は消えません。</p>
@@ -1055,9 +1067,7 @@ html { scroll-behavior: smooth; }
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th>こんなとき</th><th>頼むこと</th></tr></thead>
     <tbody>
-      <tr><td>管理者を増やしたい</td><td>新しい職員の管理者アカウントを作ってもらう。仮パスワードは本人に直接伝えてもらう</td></tr>
-      <tr><td>パスワードを忘れた</td><td>仮パスワードを出し直してもらう</td></tr>
-      <tr><td>担当の職員が異動した</td><td>前の担当者のアカウントを使えなくしてもらう</td></tr>
+      <tr><td>技術担当者に相談したいとき</td><td>管理画面から操作できない場合や不具合が出た場合</td></tr>
       <tr><td>アドレス（URL）を変えたい</td><td>大学の正式なアドレスで開けるようにしてもらう</td></tr>
       <tr><td>画面が動かない・おかしい</td><td>画面の写真と時刻を添えて調べてもらう</td></tr>
     </tbody>
@@ -1071,8 +1081,7 @@ html { scroll-behavior: smooth; }
     <summary style="cursor:pointer;font-weight:700">技術担当者向けのメモ（職員の方は読まなくて大丈夫です）</summary>
     <ul style="margin:10px 0 0">
       <li>本番は Firebase プロジェクト <code>oc-ticket-2027</code>（asia-northeast1）。ソースは GitHub の MG-Ambassador のリポジトリ。main へのマージで自動デプロイ。</li>
-      <li>管理者の作成：<code>node scripts/create-admin.mjs --project oc-ticket-2027 --email &lt;メール&gt;</code>。表示される仮パスワードは本人に直接伝える（配布物に載せない）。</li>
-      <li>管理者の ID には大学のメール（Microsoft 365）を使わない。2段階認証（TOTP）を登録すると届く通知メールのリンクをメールの安全確認が自動で開き、TOTP が取り消されるため。TOTP は必須ではない。</li>
+      <li>最初の管理者の作成：<code>node scripts/create-operator.mjs --project oc-ticket-2027 --login-id &lt;運営ID&gt; --display-name &lt;表示名&gt; --role owner --execute</code>。表示される仮パスワードは本人に直接伝える（配布物に載せない）。2人目以降は管理画面の「アカウント」から作成できます。</li>
       <li>開催日（とリハーサル）は匿名ログインの上限を引き上げておく（docs/phases/p4-integration.md）。</li>
     </ul>
   </details>
@@ -1088,13 +1097,14 @@ html { scroll-behavior: smooth; }
       <li>「枠」に学生スタッフが全員そろっている。位置（ブース記号）が会場の配置と合っている</li>
       <li>ポスターの7桁と、「コード」のタブの入場コードが同じ</li>
       <li>ポスターの QR を自分のスマホで読み取り、入場できることを確かめた</li>
-      <li>学生・教員にスタッフコードと第6章を渡した</li>
+      <li>学生・受付担当にスタッフログイン用 QR（またはコード）と第6章を渡した</li>
       <li>入場コードを作り直したときのための、貼り替えシールの用意がある</li>
     </ul></div>
     <div class="check-group"><h4>当日 開場前</h4><ul class="check">
       <li>管理画面にログインし、「当日」のタブを開いた</li>
       <li>学生全員がログインし、「準備中」の枠がない</li>
-      <li>教員がブース番号を入れている（教員相談の担当の欄にブースが出ている）</li>
+      <li>職員相談（単一型）の受付端末が1台ログインしている（「職員相談の受付」が準備中でない）</li>
+      <li>職員相談の「職員の人数」が当日の人数と合っている</li>
       <li>スタッフにスマホの充電と、自動ロックを長めにする設定をお願いした</li>
       <li>会場にポスターが貼られている</li>
     </ul></div>
@@ -1112,7 +1122,7 @@ html { scroll-behavior: smooth; }
 </section>
 
 <footer>
-  <p>整理券システム 取扱説明書（2026年11月版）。画面の文字・数値は、2026年11月27日時点のシステムに合わせています。画面が変わったときは、この説明書も直してください。</p>
+  <p>整理券システム 取扱説明書（2026年12月版）。画面の文字・数値は、2026年12月23日時点のシステムに合わせています。画面が変わったときは、この説明書も直してください。</p>
 </footer>
 
 </div>

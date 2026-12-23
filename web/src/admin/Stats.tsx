@@ -122,7 +122,8 @@ function StatsView({ title, s, themes }: { title: string; s: PreviewStatsRespons
     ['キャンセル', String(s.canceled), '件'],
     ['無効', String(s.expired), '件'],
     ['平均の待ち', minutes(s.avgWaitSeconds), '分'],
-    ['平均の相談', minutes(s.avgConsultSeconds), '分'],
+    // 受付方式（単一型）は相談の終わりを記録しないので出せない
+    ['平均の相談', s.avgConsultSeconds > 0 ? minutes(s.avgConsultSeconds) : '—', '分'],
   ];
   return (
     <section className="mcard">

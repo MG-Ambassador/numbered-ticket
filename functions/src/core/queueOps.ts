@@ -5,7 +5,9 @@
 import { Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import {
   DEFAULTS,
+  isReceptionEvent,
   paths,
+  staffCountOf,
   type EventDoc,
   type QueueDoc,
   type ServingEntry,
@@ -55,8 +57,12 @@ function findServing(queue: QueueDoc, ticketId: string, actor: string | null): S
   return entry;
 }
 
-/** 新しい方の対応を始められないか（学生枠は列に1組、教員枠は相談員1人・本部のブース1つに1組まで） */
+/** 受付の1台で操作する列か（単一型） */
+export const isReceptionQueue = (l: Loaded): boolean => l.slot.kind === 'faculty' && isReceptionEvent(l.event);
+
+/** 新しい方の対応を始められないか（学生枠は列に1組、教員枠は相談員1人・本部のブース1つに1組まで。受付方式は呼出中が職員の人数まで） */
 function isBusy(c: QueueTarget, actor: string | null): boolean {
+  if (isReceptionQueue(c)) return c.queue.serving.length >= staffCountOf(c.event);
   return c.slot.kind === 'student'
     ? c.queue.serving.length > 0
     : actor === null
@@ -86,7 +92,33 @@ export async function callNextOp(tx: Transaction, db: Firestore, c: QueueTarget,
   return { ticketId: head.ticketId, number: head.number };
 }
 
+/**
+ * 相談開始。受付方式（単一型）は、受付に来た時点で対応終了にする（職員の端末がなく、相談の終わりは記録しない）。
+ * それ以外は相談中にし、完了（completeConsultOp）を待つ
+ */
 export async function startConsultOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string | null, ticketId: string, now: Date): Promise<void> {
+  if (isReceptionQueue(c)) await receiveOp(tx, db, c, actor, ticketId, now);
+  else await startInProgress(tx, db, c, actor, ticketId, now);
+}
+
+/** 受付方式の相談開始: 呼出中 → 対応終了。問診メモはすぐ消す。相談時間は分からないので目安の材料には入れない */
+async function receiveOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string | null, ticketId: string, now: Date): Promise<void> {
+  findServing(c.queue, ticketId, actor);
+  const ticketRef = db.doc(paths.ticket(c.eid, ticketId));
+  const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
+  assertTransition(ticket.state, 'in_progress');
+  const visitorRef = db.doc(paths.visitor(c.eid, ticket.visitorUid));
+  const visitorSnap = await tx.get(visitorRef);
+
+  const ts = Timestamp.fromDate(now);
+  const queue: QueueDoc = { ...c.queue, serving: c.queue.serving.filter((s) => s.ticketId !== ticketId), updatedAt: ts };
+  // startedAt は入れない（統計の平均相談時間に 0 秒が混ざるため）
+  tx.update(ticketRef, { state: 'completed', completedAt: ts, memo: null, staffUid: actor });
+  if (visitorSnap.exists && (visitorSnap.data() as VisitorDoc).activeTicketId === ticketId) tx.update(visitorRef, { activeTicketId: null });
+  saveQueue(tx, db, c.eid, c.slotId, c, queue, now);
+}
+
+async function startInProgress(tx: Transaction, db: Firestore, c: QueueTarget, actor: string | null, ticketId: string, now: Date): Promise<void> {
   findServing(c.queue, ticketId, actor);
   const ticketRef = db.doc(paths.ticket(c.eid, ticketId));
   const ticket = await getOrFail<TicketDoc>(tx, ticketRef);
@@ -174,6 +206,8 @@ export async function returnTicketOp(tx: Transaction, db: Firestore, c: QueueTar
  */
 export async function returnAndStartOp(tx: Transaction, db: Firestore, c: QueueTarget, actor: string, ticketId: string, now: Date): Promise<void> {
   if (c.event.state !== 'open') fail('failed-precondition', 'eventNotOpen');
+  // 受付方式に「相談中」はない。列に戻してから呼ぶ
+  if (isReceptionQueue(c)) fail('invalid-argument', 'invalidInput');
   if (isBusy(c, actor)) fail('failed-precondition', 'busy');
   const held = c.queue.skipped.find((s) => s.ticketId === ticketId);
   if (!held) fail('failed-precondition', 'invalidState');

@@ -19,8 +19,9 @@ export const firebaseConfig = {
 /**
  * 画面の種類。種類ごとに Firebase のアプリを分け、ログイン状態（匿名ユーザーとクレーム）を別々に保存する。
  * 同じ端末で来場者とスタッフの画面を開いても、クレームが上書きされないようにするため。
+ * 来場者は相談の種類でも分ける（visitor/zone.ts）。学生相談と職員相談の QR を同じ端末で読んでも、互いの入場を上書きしない
  */
-export type Surface = 'visitor' | 'staff' | 'admin';
+export type Surface = 'visitor' | 'visitor-student' | 'visitor-office' | 'staff' | 'admin';
 
 export interface Clients {
   app: FirebaseApp;

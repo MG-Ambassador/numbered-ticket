@@ -103,7 +103,7 @@ input::-webkit-date-and-time-value { text-align: left; }
 .n-ok { background: var(--p-success-wash); } .n-ok svg { color: var(--p-success); }
 .notice .x { margin-left: auto; margin-top: -10px; margin-right: -8px; width: 40px; height: 40px; border: 0; background: transparent; color: var(--p-ink-soft); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 
-.band { width: 100%; min-height: 52px; padding: 0 16px; border: 1px solid var(--p-ink); border-radius: 2px; background: var(--p-wash); color: var(--p-ink); font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
+.band { text-decoration: none; text-align: left; width: 100%; min-height: 52px; padding: 8px 16px; border: 1px solid var(--p-ink); border-radius: 2px; background: var(--p-wash); color: var(--p-ink); font-size: 15px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; }
 
 .field { display: flex; flex-direction: column; gap: 8px; }
 .code-in { width: 100%; height: 64px; padding: 0 16px; border: 1px solid var(--p-rule-strong); border-radius: 2px; background: var(--p-raised); color: var(--p-ink); font-size: 32px; font-weight: 500; letter-spacing: 0.12em; text-align: center; font-variant-numeric: tabular-nums; }

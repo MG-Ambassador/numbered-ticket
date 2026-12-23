@@ -14,9 +14,10 @@ export const TURNOVER_MINUTES = 2;
  * - 最初に空くブースに入れるので、ほかのブースに残る分（平均で相談時間の半分ずつ）は待たない
  * 例: 学生（ブース1）で対応中1・前に2組・10分 → 5 + 12×2 = 29 → 30分
  */
-export function estimateWaitMinutes(slot: Pick<BoardSlot, 'activeBooths' | 'servingNumbers' | 'avgConsultSeconds'>, ahead: number): number {
+export function estimateWaitMinutes(slot: Pick<BoardSlot, 'activeBooths' | 'servingNumbers' | 'avgConsultSeconds' | 'reception'>, ahead: number): number {
   const booths = Math.max(slot.activeBooths, 1);
-  const serving = slot.servingNumbers.length;
+  // 受付方式は相談開始で列から外れ、相談中の組数が分からない。職員が全員対応中とみなす（短く見せすぎない）
+  const serving = slot.reception ? booths : slot.servingNumbers.length;
   if (slot.activeBooths > 0 && ahead < booths - serving) return 0;
   const consult = slot.avgConsultSeconds / 60;
   const minutes = ((serving - (booths - 1)) * (consult / 2) + ahead * (consult + TURNOVER_MINUTES)) / booths;
@@ -28,7 +29,7 @@ export function estimateWaitMinutes(slot: Pick<BoardSlot, 'activeBooths' | 'serv
  * （並んでも閉場までに呼ばれない見込みのため）。すぐ案内できる枠は閉場まで受け付ける
  */
 export function isPastLastCall(
-  slot: Pick<BoardSlot, 'activeBooths' | 'servingNumbers' | 'avgConsultSeconds' | 'waitingNumbers'>,
+  slot: Pick<BoardSlot, 'activeBooths' | 'servingNumbers' | 'avgConsultSeconds' | 'waitingNumbers' | 'reception'>,
   closesAtMs: number,
   nowMs: number,
 ): boolean {

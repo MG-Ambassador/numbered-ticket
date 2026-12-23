@@ -55,7 +55,7 @@ describe('V-01 入場コード照合', () => {
     await auth.createUser({ uid });
 
     const res = await visitor.enterEvent(deps, anonymous(uid), { code: '038-4712' });
-    expect(res).toEqual({ eid: 'e1', activeTicketId: null });
+    expect(res).toEqual({ eid: 'e1', kind: null, activeTicketId: null });
     expect((await auth.getUser(uid)).customClaims).toEqual({ eid: 'e1', role: 'visitor' });
     expect(await read<VisitorDoc>(paths.visitor('e1', uid))).toMatchObject({ activeTicketId: null });
   });

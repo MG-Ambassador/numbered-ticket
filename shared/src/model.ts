@@ -1,7 +1,7 @@
 // Firestore のドキュメントの形（設計書 5.1）。
 // クライアントからの書き込みはすべて拒否し、書くのは Cloud Functions だけ。
 // 時刻は Firestore の Timestamp で保存する（TTL の対象にするため）。
-import type { EventState, SlotKind, TicketState } from './index.js';
+import { DEFAULTS, type EventState, type SlotKind, type TicketState } from './index.js';
 
 /**
  * Web SDK と Admin SDK の Timestamp の共通部分。
@@ -41,14 +41,15 @@ export type AuthClaims =
 /**
  * イベントの種類（作成時に固定）。
  * - booth: ブース型（学生個別相談）。学生枠だけ。教員枠・教員コードは作らない
- * - single: 単一型（教員個別相談）。全学で1列の教員枠（FACULTY_SLOT_ID）だけ。学生枠は登録できない
+ * - single: 単一型（職員個別相談）。全学で1列の枠（FACULTY_SLOT_ID。内部の名前は faculty のまま）だけ。学生枠は登録できない。
+ *   職員は端末を持たず、受付の1台で列を操作する（isReceptionEvent）
  * ドキュメントに kind が無い既存のイベントは、学生・教員の両方を受け付ける（eventHasStudents / eventHasFaculty）
  */
 export const EVENT_KINDS = ['booth', 'single'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 export const EVENT_KIND_LABELS: Readonly<Record<EventKind, string>> = {
   booth: 'ブース型（学生個別相談）',
-  single: '単一型（教員個別相談）',
+  single: '単一型（職員個別相談）',
 };
 
 /** そのイベントに学生枠（学生ブース）があるか。kind が無い既存のイベントは両方 */
@@ -60,6 +61,20 @@ export function eventHasFaculty(ev: { kind?: EventKind | undefined } | null | un
   return !ev?.kind || ev.kind === 'single';
 }
 
+/**
+ * 受付の1台で列を操作するイベントか（単一型）。ブース分けはなく、呼んだ方が受付に来て「相談開始」を押した時点で対応終了にする。
+ * 相談の終わりは記録しないので、同時に相談できる数は職員の人数（staffCountOf）で決める
+ */
+export function isReceptionEvent(ev: { kind?: EventKind | undefined } | null | undefined): boolean {
+  return ev?.kind === 'single';
+}
+/** 受付方式の列を受け持つ端末のブース名。staff.booth・queues の booths・整理券の案内先に入る */
+export const RECEPTION_BOOTH = '受付';
+/** 職員の人数。人数の設定ができる前に作った単一型のイベントは既定の人数 */
+export function staffCountOf(ev: { staffCount?: number | undefined }): number {
+  return ev.staffCount ?? DEFAULTS.staffCount.default;
+}
+
 /** 読める人: 自イベントのクレームを持つ全員、管理者 */
 export interface EventDoc {
   /** イベントの種類。作成時に決まり、変えられない。無い（既存のイベント）なら学生・教員の両方 */
@@ -69,6 +84,8 @@ export interface EventDoc {
   state: EventState;
   opensAt: TimestampLike;
   closesAt: TimestampLike;
+  /** 単一型だけ: 職員の人数（同時に相談できる組数）。無ければ既定の人数（staffCountOf） */
+  staffCount?: number;
   /** 1組あたりの相談時間（分）。目安時間の初期値にも使う */
   consultMinutes: number;
   /** 保留から復帰できる時間（分） */
@@ -260,6 +277,8 @@ export interface BoardSlot {
   /** 目安時間の材料: 同時に対応できる数（学生は 0/1、教員は稼働ブース数） */
   activeBooths: number;
   queueLimit: number;
+  /** 受付方式（単一型）。相談中の組数が分からないので、待ち時間の目安は職員が全員対応中とみなして出す */
+  reception?: boolean;
 }
 
 /** 読める人: 開場中の来場者、スタッフ（開場前・開場中）、管理者。個人を特定する情報は入れない */

@@ -1,23 +1,32 @@
-// V-01 入場ゲート。QR の #code= は読み込んだ直後に URL から消す
+// V-01 入場ゲート。QR のコード（lib/qrCode.ts が URL から取り出したもの）があれば、そのまま照合する
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { signInAnonymously } from 'firebase/auth';
 import { FUNCTION_NAMES, digitsOnly, formatCode, type EnterEventRequest, type EnterEventResponse } from '@nt/shared';
 import type { Clients } from '../firebase';
 import { call, toApiError } from '../lib/api';
+import type { Zone } from './zone';
 import { Brand, FudamaruMark, Icon, Logo, Notice } from '../ui';
 
-/** URL の #code= を取り出して消す（履歴にも残さない） */
-function takeCodeFromHash(): string | null {
-  const m = /(?:^#|&)code=(\d{7})(?:&|$)/.exec(location.hash);
-  if (!location.hash) return null;
-  history.replaceState(null, '', location.pathname + location.search);
-  return m ? m[1]! : null;
-}
+const TITLES: Record<Zone['id'], string> = { root: '個別相談', booth: '学生個別相談', single: '職員個別相談' };
 
-export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventResponse) => void }) {
-  const [code, setCode] = useState('');
+export function Gate({
+  c,
+  zone,
+  qrCode,
+  onEntered,
+  onBack,
+}: {
+  c: Clients;
+  zone: Zone;
+  /** QR から来たコード。null なら手入力を待つ */
+  qrCode: string | null;
+  onEntered: (r: EnterEventResponse, code: string) => void;
+  /** すでに入場している相談へ戻る（QR のコードが使えなかったときなど） */
+  onBack?: (() => void) | undefined;
+}) {
+  const [code, setCode] = useState(qrCode ?? '');
   const [error, setError] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(qrCode !== null);
   const started = useRef(false);
 
   async function enter(digits: string) {
@@ -32,7 +41,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
       const res = await call<EnterEventRequest, EnterEventResponse>(c.functions, FUNCTION_NAMES.enterEvent, { code: digits });
       // クレーム（eid, role）を付けたのでトークンを取り直す。onIdTokenChanged で画面が切り替わる
       await user.getIdToken(true);
-      onEntered(res);
+      onEntered(res, digits);
     } catch (e) {
       const err = toApiError(e);
       if (err.reason === 'rateLimited') {
@@ -46,15 +55,11 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
     }
   }
 
-  // QR から来たときは、読み込んだ直後にコードを URL から消してそのまま照合する
+  // QR から来たときは、そのまま照合する
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const fromQr = takeCodeFromHash();
-    if (fromQr) {
-      setCode(fromQr);
-      void enter(fromQr);
-    }
+    if (qrCode) void enter(qrCode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -92,7 +97,7 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
       </div>
       <div className="col center" style={{ alignItems: 'center', gap: 6 }}>
         <span className="eyebrow">OPEN CAMPUS</span>
-        <h1 className="display">個別相談</h1>
+        <h1 className="display">{TITLES[zone.id]}</h1>
         <p className="small p">整理券を受け取って、順番をお待ちいただけます。</p>
       </div>
       <form className="field" style={{ width: '100%' }} onSubmit={submit} noValidate>
@@ -124,6 +129,11 @@ export function Gate({ c, onEntered }: { c: Clients; onEntered: (r: EnterEventRe
           入場する
           <Icon name="chev" />
         </button>
+        {onBack && (
+          <button className="quiet" type="button" style={{ marginTop: 8 }} onClick={onBack}>
+            入場せずに前の画面へ戻る
+          </button>
+        )}
       </form>
     </main>
   );

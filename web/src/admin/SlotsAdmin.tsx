@@ -1,4 +1,4 @@
-// A-04 枠の登録（CSV 一括取込・個別編集・削除）と教員相談の紹介文
+// A-04 枠の登録（CSV 一括取込・個別編集・削除）と職員相談の紹介文
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { collection, orderBy, query } from 'firebase/firestore';
 import {
@@ -28,7 +28,7 @@ const CSV_HEADER = 'id,nickname,department,bio,tags,location,order';
 
 type Student = StudentSlotDoc & { id: string };
 
-/** show: 学生の枠（一覧・追加・CSV）か教員相談の紹介か。addTick が増えるたびに「枠を足す」ダイアログを開く（見出しの主ボタン用） */
+/** show: 学生の枠（一覧・追加・CSV）か職員相談の紹介か。addTick が増えるたびに「枠を足す」ダイアログを開く（見出しの主ボタン用） */
 export function SlotsAdmin({ session, event, show, addTick = 0 }: { session: AdminSession; event: AdminEvent; show: 'students' | 'faculty'; addTick?: number }) {
   const eid = event.id;
   const slots = useQuery<SlotDoc>(query(collection(session.db, paths.slots(eid)), orderBy('order')), `a-slots-edit:${eid}`);
@@ -379,7 +379,7 @@ function FacultyForm({ session, eid, profile }: { session: AdminSession; eid: st
   }
 
   return (
-    <Card as="form" title="教員相談の紹介" onSubmit={submit}>
+    <Card as="form" title="職員相談の紹介" onSubmit={submit}>
       <div className="field">
         <label className="label" htmlFor="f-title">
           表示名

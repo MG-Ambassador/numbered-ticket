@@ -1,6 +1,6 @@
 // A-02 イベント設定（作成・変更）
 import { useState, type FormEvent } from 'react';
-import { DEFAULTS, EVENT_KINDS, EVENT_KIND_LABELS, eventHasFaculty, eventHasStudents, type CreateEventResponse, type EventKind, type EventSettings } from '@nt/shared';
+import { DEFAULTS, EVENT_KINDS, EVENT_KIND_LABELS, eventHasFaculty, eventHasStudents, isReceptionEvent, staffCountOf, type CreateEventResponse, type EventKind, type EventSettings } from '@nt/shared';
 import { errorMessage } from '../lib/api';
 import { Notice } from '../ui';
 import { AIcon } from './AIcon';
@@ -9,11 +9,11 @@ import type { AdminSession } from './session';
 import { fromJstInput, toJstInput } from './time';
 
 const KIND_DESC: Record<EventKind, { title: string; text: string }> = {
-  booth: { title: 'ブース型（学生個別相談）', text: '学生ごとのブースに並びます。教員相談はありません。' },
-  single: { title: '単一型（教員個別相談）', text: '全学で1つの列に並びます。教員スタッフがブース番号を入力します。学生ブースは登録できません。' },
+  booth: { title: 'ブース型（学生個別相談）', text: '学生ごとのブースに並びます。職員相談はありません。' },
+  single: { title: '単一型（職員個別相談）', text: '全学で1つの列に並びます。職員は端末を持たず、受付の1台で全員分を管理します。学生ブースは登録できません。' },
 };
-/** 既存のイベント（種類を持たない）の表示。学生・教員の両方を受け付ける */
-const legacyKindText = (e: AdminEvent) => (eventHasStudents(e) && eventHasFaculty(e) ? '学生相談・教員相談の両方（種類の指定なし）' : EVENT_KIND_LABELS[e.kind!]);
+/** 既存のイベント（種類を持たない）の表示。学生・職員の両方を受け付ける */
+const legacyKindText = (e: AdminEvent) => (eventHasStudents(e) && eventHasFaculty(e) ? '学生相談・職員相談の両方（種類の指定なし）' : EVENT_KIND_LABELS[e.kind!]);
 
 const DEFAULT_THEMES = ['入試・選抜方法', '学部・学科の学び', '学生生活', '就職・資格', '費用・奨学金', 'その他'];
 
@@ -25,6 +25,11 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
   const [skip, setSkip] = useState(event?.skipReturnMinutes ?? DEFAULTS.skipReturnMinutes);
   const [themes, setThemes] = useState((event?.themes ?? DEFAULT_THEMES).join('\n'));
   const [kind, setKind] = useState<EventKind | null>(null);
+  const [staffCount, setStaffCount] = useState(event ? staffCountOf(event) : DEFAULTS.staffCount.default);
+  const [initialCount] = useState(staffCount);
+  /** 受付の1台で管理する単一型だけ、職員の人数を決める */
+  const reception = isReceptionEvent(event ?? { kind: kind ?? undefined });
+  const countRange = DEFAULTS.staffCount;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** 閉場後の削除が済んだ回は、名前しか変えられない */
@@ -43,6 +48,8 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
         .split('\n')
         .map((t) => t.trim())
         .filter(Boolean),
+      // 当日は受付の画面からも変わるので、ここで変えたときだけ送る
+      ...(reception && (!event || staffCount !== initialCount) ? { staffCount } : {}),
     };
     setBusy(true);
     setMsg(null);
@@ -65,7 +72,7 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
     }
   }
 
-  const valid = purged ? !!title.trim() : title.trim() && opensAt && closesAt && closesAt > opensAt && (event || kind);
+  const valid = purged ? !!title.trim() : title.trim() && opensAt && closesAt && closesAt > opensAt && (event || kind) && (!reception || (Number.isInteger(staffCount) && staffCount >= countRange.min && staffCount <= countRange.max));
   /** 開場前の回で閉場時刻がもう過ぎていると、開場せずにそのまま閉場する */
   const pastClose = event?.state === 'scheduled' || !event ? !!closesAt && Date.parse(fromJstInput(closesAt)) <= Date.now() : false;
   return (
@@ -136,6 +143,15 @@ export function EventForm({ session, event, onSaved, onCancel }: { session: Admi
           <input id="e-skip" className="in" type="number" min={1} max={60} value={skip} onChange={(e) => setSkip(Number(e.target.value))} />
         </div>
       </div>
+      {reception && (
+        <div className="field">
+          <label className="label" htmlFor="e-staff">
+            職員の人数（{countRange.min}〜{countRange.max}人）
+          </label>
+          <input id="e-staff" className="in" type="number" min={countRange.min} max={countRange.max} value={staffCount} onChange={(e) => setStaffCount(Number(e.target.value))} />
+          <p className="small p">同時に相談できる組数です。待ち時間の目安にも使います。当日も受付の画面から変えられます。職員ごとの番号やブース分けはありません。</p>
+        </div>
+      )}
       <div className="field">
         <label className="label" htmlFor="e-themes">
           相談テーマ（1行に1つ。20個まで、各20文字まで）
